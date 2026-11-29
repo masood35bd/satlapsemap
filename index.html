@@ -363,7 +363,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
-    <label class="main" data-tip="Name of each district, placed inside it (from gis_district_bnd.kmz)"><input type="checkbox" id="ov-distn"><span class="sw" style="width:14px;height:auto;background:none;font-size:12px;line-height:1;text-align:center">Aa</span>District names</label>
+    <label class="main" data-tip="Name of each district, written along its boundary just inside it"><input type="checkbox" id="ov-distn"><span class="sw" style="width:14px;height:auto;background:none;font-size:12px;line-height:1;text-align:center">Aa</span>District names</label>
     <label class="main"><input type="checkbox" id="ov-marks" checked><span class="dot" style="background:#ffeb3b"></span>My placemarks &amp; paths</label>
   </div>
   <div id="ovst"></div>
@@ -1438,7 +1438,7 @@ const extra = {
   bankp: { file: 'bank-protection.js', global: 'BANK_PROTECTION', label: 'Bank protection', data: [], loading: null },
   dredge: { file: 'dredging.js', global: 'DREDGING', label: 'Dredging & re-excavation', data: [], loading: null },
   cstr: { file: 'canal-structures.js', global: 'CANAL_STRUCTURES', label: 'Canal structures', data: [], loading: null },
-  distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null }, // [name, lat, lon]
+  distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null }, // [name, [outline rings]], written along the boundaries
   // the JICA embankment lines belong to the "Embankment" layer: same data as 'jica', drawn by their own (hidden) layer
   jicaemb: { alias: 'jica', label: 'Embankment', get data() { return extra.jica.data; } },
 };
@@ -1957,14 +1957,58 @@ const polderLayer = new DataLayer({
     const h = hits.find(h => inHaor(h, e.latlng.lat, e.latlng.lng)); return h && polderPopup(h);
   },
 });
-// district names, each centred at a spot inside its district; ones that would overlap are left out
+// district names, written along each district's boundary just inside it (the line itself is not drawn)
 function drawDistNames(x, proj, s, W, H, b) {
-  const items = [];
-  for (const [n, lat, lng] of extra.distn.data) {
-    if (!b.contains([lat, lng])) continue;
-    const p = proj([lat, lng]); if (p.x >= 0 && p.y >= 0 && p.x <= W && p.y <= H) items.push([p.x, p.y, n, true]);
+  const fs = Math.round(12 * s), R = nameRect(W, H) || [0, 0, W, H], boxes = [];
+  x.save(); x.font = `${fs}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff';
+  for (const [name, rings] of extra.distn.data) {
+    const tw = x.measureText(name).width;
+    for (const r of rings) {
+      if (!r.bb) { r.bb = [90, 180, -90, -180]; for (let i = 0; i < r.length; i += 2) { r.bb[0] = Math.min(r.bb[0], r[i]); r.bb[1] = Math.min(r.bb[1], r[i + 1]); r.bb[2] = Math.max(r.bb[2], r[i]); r.bb[3] = Math.max(r.bb[3], r[i + 1]); } }
+      if (r.bb[0] > b.getNorth() || r.bb[2] < b.getSouth() || r.bb[1] > b.getEast() || r.bb[3] < b.getWest()) continue;
+      const pts = [], len = [0];
+      for (let i = 0; i < r.length; i += 2) { const p = proj([r[i], r[i + 1]]); pts.push([p.x, p.y]); }
+      for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const total = len[len.length - 1], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      if (total < tw * 3 || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < tw * 1.3) continue; // too small on screen
+      const at = d => { // point at distance d along the outline
+        let lo = 0, hi = len.length - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] <= d) lo = m; else hi = m; }
+        const f = (d - len[lo]) / (len[hi] - len[lo] || 1);
+        return [pts[lo][0] + f * (pts[hi][0] - pts[lo][0]), pts[lo][1] + f * (pts[hi][1] - pts[lo][1])];
+      };
+      const inside = (px, py) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > py) !== (pts[j][1] > py) && px < (pts[j][0] - pts[i][0]) * (py - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c; return c; };
+      // stretches of the outline straight enough to carry the name, straightest first
+      const cand = [];
+      for (let d = 0; d + tw <= total; d += tw / 4) {
+        const a = at(d), z = at(d + tw), mx = (a[0] + z[0]) / 2, my = (a[1] + z[1]) / 2;
+        if (mx < R[0] || my < R[1] || mx > R[0] + R[2] || my > R[1] + R[3]) continue;
+        const chord = Math.hypot(z[0] - a[0], z[1] - a[1]); if (chord < tw * 0.7) continue;
+        const ux = (z[0] - a[0]) / chord, uy = (z[1] - a[1]) / chord;
+        let hiDev = 0, loDev = 0;
+        for (let k = 1; k < 10; k++) { const p = at(d + tw * k / 10), dev = (p[0] - a[0]) * -uy + (p[1] - a[1]) * ux; hiDev = Math.max(hiDev, dev); loDev = Math.min(loDev, dev); }
+        if (hiDev - loDev <= fs * 2.5) cand.push({ mx, my, ux, uy, hiDev, loDev, rough: hiDev - loDev });
+      }
+      cand.sort((p, q) => p.rough - q.rough);
+      const used = [];
+      for (const c of cand) {
+        if (used.length >= 4) break; // a few times along a long boundary, well apart
+        if (used.some(u => Math.hypot(u[0] - c.mx, u[1] - c.my) < Math.max(320 * s, tw * 3))) continue;
+        let nx = -c.uy, ny = c.ux, push = c.hiDev;
+        if (!inside(c.mx + nx * (c.hiDev + fs), c.my + ny * (c.hiDev + fs))) { nx = -nx; ny = -ny; push = -c.loDev; }
+        const cx = c.mx + nx * (push + fs * 0.7), cy = c.my + ny * (push + fs * 0.7);
+        if (!inside(cx, cy)) continue;
+        let ang = Math.atan2(c.uy, c.ux); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+        const hw = (Math.abs(Math.cos(ang)) * tw + Math.abs(Math.sin(ang)) * fs) / 2, hh = (Math.abs(Math.sin(ang)) * tw + Math.abs(Math.cos(ang)) * fs) / 2;
+        if (cx - hw < R[0] || cy - hh < R[1] || cx + hw > R[0] + R[2] || cy + hh > R[1] + R[3]) continue; // whole name inside the frame
+        if (boxes.some(o => cx - hw < o[2] && cx + hw > o[0] && cy - hh < o[3] && cy + hh > o[1])) continue;
+        boxes.push([cx - hw, cy - hh, cx + hw, cy + hh]); used.push([c.mx, c.my]);
+        x.save(); x.translate(cx, cy); x.rotate(ang); x.strokeText(name, 0, 0); x.fillText(name, 0, 0); x.restore();
+      }
+    }
   }
-  x.save(); drawNames(x, items, s * 1.25, false, nameRect(W, H)); x.restore(); // a little larger than other layer names
+  x.restore();
   return [];
 }
 const distnLayer = new DataLayer({ pane: 'distn', z: 448, draw: drawDistNames, pick: () => null });
