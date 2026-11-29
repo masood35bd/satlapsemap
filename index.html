@@ -221,6 +221,9 @@
   #mpleg .mpline select { width:66px; padding:1px 2px; margin:0; font-size:11px; }
   #mpleg .mpline select + select { width:52px; }
   #mpleg .mpline select:disabled { opacity:.45; }
+  #mpside .mplblrow { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  #mpside .mplblrow select { width:auto; padding:2px 4px; margin:0; }
+  #mpside .mplblrow input[type=color] { width:34px; height:22px; padding:0; margin:0; }
   #mpleg .sw { flex:0 0 auto; width:14px; height:10px; border:1px solid rgba(0,0,0,.4); border-radius:2px; }
   #mpleg .mprow { display:flex; align-items:center; gap:6px; }
   #mpleg .mprow label { flex:1; min-width:0; }
@@ -751,7 +754,7 @@ function vecStyled() { // the map style with the label choices applied
     if (JSON.stringify(l.layout['text-field']).includes('name')) l.layout['text-field'] = ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
     l.paint = l.paint || {};
     if (lbl.size !== 1) l.layout['text-size'] = scaleSize(l.layout['text-size'], lbl.size);
-    if (lbl.color) l.paint['text-color'] = lbl.color;
+    l.paint['text-color'] = lbl.color || '#000000'; // black unless another colour was picked
     if (lbl.halo) { l.paint['text-halo-color'] = lbl.halo; l.paint['text-halo-width'] = l.paint['text-halo-width'] || 1.2; }
   }
   return st;
@@ -788,8 +791,12 @@ function lblChanged() {
   if (vecLayer && vecBase && vecLayer.getMaplibreMap()) vecLayer.getMaplibreMap().setStyle(vecStyled());
 }
 function lblSync() {
-  $('lblshow').checked = !lbl.hide; $('lblsize').value = String(lbl.size);
-  $('lblcolor').value = lbl.color || '#333333'; $('lblhalo').value = lbl.halo || '#ffffff';
+
+  for (const p of ['', 'mp-']) { // the box on the map, and its copy in the save preview
+    if (!$(p + 'lblshow')) continue;
+    $(p + 'lblshow').checked = !lbl.hide; $(p + 'lblsize').value = String(lbl.size);
+    $(p + 'lblcolor').value = lbl.color || '#000000'; $(p + 'lblhalo').value = lbl.halo || '#ffffff';
+  }
 }
 function setBasemap(m) {
   basemap = m;
@@ -2957,7 +2964,7 @@ function composeFrame(f, mode, base, labelTop = 8) { // base: optional blended i
     x.fillStyle = '#fff'; x.font = `bold ${fs}px system-ui,sans-serif`; x.fillText(t1, 8 + pad, labelTop + fs * 0.22);
     if (t2) { x.fillStyle = '#d6dee8'; x.font = `${fs2}px system-ui,sans-serif`; x.fillText(t2, 8 + pad, labelTop + fs * 1.3); }
   }
-  const at = f.attr + (osmUsed ? ' · Layers © OpenStreetMap contributors' : '') + ' · by SatLapseMap'; // site name, always at the bottom-right corner
+  const at = (f.kind === 'osm' ? '© OpenStreetMap' : f.attr + (osmUsed ? ' · Layers © OpenStreetMap contributors' : '')) + ' · by SatLapseMap'; // site name, always at the bottom-right corner
   const fa = Math.max(10, Math.round(c.width / 85));
   x.font = `${fa}px system-ui,sans-serif`; x.textBaseline = 'alphabetic';
   const aw = x.measureText(at).width;
@@ -3528,6 +3535,12 @@ document.body.insertAdjacentHTML('beforeend', `<div id="mprev" role="dialog" ari
     <label><input type="checkbox" id="mp-scale"> Scale bar</label>
     <label><input type="checkbox" id="mp-inset"> Location map</label>
     <label><input type="checkbox" id="mp-legend"> Legend</label>
+    <div id="mplbl" hidden>
+      <div class="subhd">Map labels</div>
+      <label><input type="checkbox" id="mp-lblshow"> Show labels</label>
+      <div class="mplblrow">Size <select id="mp-lblsize"><option value="0.75">Small</option><option value="1">Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="2">Largest</option></select>
+        Text <input type="color" id="mp-lblcolor" title="Text colour"> Outline <input type="color" id="mp-lblhalo" title="Outline colour"></div>
+    </div>
     <div class="subhd">Legend items</div>
     <div id="mpleg"></div>
     <div id="mpbtns"><button id="mpsave">Save JPG</button><button id="mpreset" class="sec2" title="Put every part back in its usual spot and restore the original colours">Reset</button><button id="mpcancel" class="sec2">Cancel</button></div>
@@ -3642,6 +3655,22 @@ function openMapPreview(f) {
     $('mp-legend').onchange = () => { setBox('legend', $('mp-legend').checked); render(); };
     $('mp-north').onchange = () => { frameLay.hide.north = !$('mp-north').checked; saveLay(); render(); };
     $('mp-scale').onchange = () => { frameLay.hide.scale = !$('mp-scale').checked; saveLay(); render(); };
+    // map labels (vector Map view only): the base map is drawn again with the new choices
+    let busy = false, again = false;
+    const redraw = async () => {
+      if (busy) { again = true; return; }
+      busy = true; $('mpsave').disabled = true;
+      try {
+        const nc = newCanvas(f.g.w, f.g.h, '#ddd');
+        await renderVector(f.g, nc.getContext('2d'));
+        f.canvas = nc; if (dlg.classList.contains('on')) render();
+      } catch (e) { setStatus('Could not redraw the map labels: ' + e.message); }
+      busy = false; $('mpsave').disabled = false;
+      if (again) { again = false; redraw(); }
+    };
+    $('mplbl').hidden = !f.vec; $('mpsave').disabled = false; lblSync();
+    for (const [id, set] of [['mp-lblshow', el => lbl.hide = !el.checked], ['mp-lblsize', el => lbl.size = +el.value], ['mp-lblcolor', el => lbl.color = el.value], ['mp-lblhalo', el => lbl.halo = el.value]])
+      $(id).onchange = () => { set($(id)); lblChanged(); lblSync(); redraw(); };
     $('mpreset').onclick = () => { frameLay.pos = {}; frameLay.size = {}; frameLay.colors = {}; frameLay.lines = {}; frameLay.legOff = []; saveLay(); ovVersion++; render(); };
     const onResize = () => c && handles();
     const key = e => { if (e.key === 'Escape') close(false); };
@@ -3677,7 +3706,7 @@ $('savejpg').onclick = async () => {
       let miss = 0, attr = VEC_ATTR;
       try { if (vecFailed) throw new Error('no vector map'); await renderVector(g, c.getContext('2d')); }
       catch (e) { attr = '© OpenStreetMap contributors'; miss = await renderTiles(OSM_URL, g, c.getContext('2d'), tiles('Rendering map:', 0.1, 0.85)); }
-      f = { canvas: c, g, kind: 'osm', attr, miss };
+      f = { canvas: c, g, kind: 'osm', attr, miss, vec: attr === VEC_ATTR };
     } else if (dispOther) { // another source picked on the Historical imagery slider
       const hyb = basemap === 'hyb', S = SOURCES[slSrc], g = geom(18, resW), c = newCanvas(g.w, g.h, '#222');
       step('Rendering imagery…', 0.1);
