@@ -427,7 +427,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   </div>
   <div class="subhd">Image</div>
   <label class="chk"><input type="checkbox" id="ovexp" checked> Add map layers</label>
-  <label class="chk" style="margin-top:6px"><input type="checkbox" id="furn" checked> Add lat/lon, border, scale bar &amp; north arrow</label>
+  <label class="chk" style="margin-top:6px"><input type="checkbox" id="furn" checked> Add border &amp; lat/lon</label>
   <label class="chk" style="margin-top:6px"><input type="checkbox" id="inset" checked> Add small location map</label>
   <label class="chk" style="margin-top:6px"><input type="checkbox" id="legend" checked> Add legend <span class="info" data-tip="A key to the map layers that are switched on, drawn at the bottom-left of saved maps (needs &quot;Add map layers&quot;).">ⓘ</span></label>
   <div class="subhd">Video</div>
@@ -1249,8 +1249,9 @@ function drawBwdb(x, rows, proj, s, W, H) {
     if (p.x < -r || p.y < -r || p.x > W + r || p.y > H + r) continue;
     pts.push([p.x, p.y, d]); x.moveTo(p.x + r, p.y); x.arc(p.x, p.y, r, 0, 2 * Math.PI);
   }
-  x.fill(); x.stroke();
-  if ($('bwnames').checked && pts.length <= 2500) {
+  const off = rowOff(x, { bwdb: [1] });
+  if (!off) { x.fill(); x.stroke(); }
+  if (!off && $('bwnames').checked && pts.length <= 2500) {
     const fs = Math.round(11 * s), boxes = [];
     x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.lineJoin = 'round';
     x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff';
@@ -1463,10 +1464,11 @@ function drawWl(x, proj, s, W, H, b) { // blue triangles (grey = not active); re
     if (!b.contains([d[0], d[1]])) continue;
     const p = proj([d[0], d[1]]); if (p.x < -r || p.y < -r || p.x > W + r || p.y > H + r) continue;
     pts.push([p.x, p.y, d]);
+    if (rowOff(x, { wl: [[0, 0, d]] })) continue;
     x.beginPath(); x.moveTo(p.x, p.y - r); x.lineTo(p.x + r * 0.9, p.y + r * 0.6); x.lineTo(p.x - r * 0.9, p.y + r * 0.6); x.closePath();
     x.fillStyle = d[4] === 'Active' ? WL_COLOR : WL_OFF; x.fill(); x.stroke();
   }
-  if ($('wlnames').checked && pts.length <= 1500) drawNames(x, pts.map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H));
+  if ($('wlnames').checked && pts.length <= 1500) drawNames(x, pts.filter(q => !rowOff(x, { wl: [q] })).map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H));
   return pts;
 }
 const haorInView = (h, b) => h.b[0] <= b.getNorth() && h.b[2] >= b.getSouth() && h.b[1] <= b.getEast() && h.b[3] >= b.getWest();
@@ -1477,6 +1479,7 @@ function drawHaor81(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra
 function drawPolder(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.polder.data, POLDER_COLOR, $('polderclear').checked ? 0 : 0.16, 'poldernames', false, nameRect(W, H)); }
 function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { // see-through areas with outlines; returns the areas drawn
   const shown = [], screen = new Map(); // area → [screen rings, screen box]
+  const lk = layerKey(list), hidden = h => rowOff(x, { [lk]: [h] });
   x.setLineDash([]); x.lineJoin = 'round';
   for (const h of list) {
     if (!haorInView(h, b)) continue;
@@ -1493,6 +1496,7 @@ function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { //
       x.closePath(); rings.push(sr);
     }
     screen.set(h, [rings, sb]);
+    if (hidden(h)) continue;
     if (alpha) { x.globalAlpha = alpha; x.fillStyle = color; x.fill('evenodd'); x.globalAlpha = 1; }
     const [aw, ad] = lineLook(x, color, false, 1.5 * s, []);
     x.strokeStyle = color; x.lineWidth = aw; x.setLineDash(ad); x.stroke();
@@ -1502,6 +1506,7 @@ function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { //
     const items = [];
     for (const h of shown) { // only name areas big enough on screen to hold the name, at a spot inside the frame
       const [rings, sb] = screen.get(h);
+      if (hidden(h)) continue;
       if (sb[2] - sb[0] <= 40 * s || sb[3] - sb[1] <= 12 * s) continue;
       const p = areaLabelPt(rings, sb, R, proj(h.lab), s);
       if (p) items.push([p.x, p.y, h.n, true]);
@@ -1578,11 +1583,12 @@ function drawCstr(x, proj, s, W, H, b) { // returns drawn points for nearPt
     if (!b.contains([d[0], d[1]])) continue;
     const p = proj([d[0], d[1]]); if (p.x < -r || p.y < -r || p.x > W + r || p.y > H + r) continue;
     pts.push([p.x, p.y, d]);
+    if (rowOff(x, { cstr: [[0, 0, d]] })) continue;
     const c = cstrGroup(d[3])[2];
     if (d[5] === 'Proposed') { x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineWidth = 3 * s; x.strokeRect(p.x - r, p.y - r, 2 * r, 2 * r); x.strokeStyle = c; x.lineWidth = 1.6 * s; x.strokeRect(p.x - r, p.y - r, 2 * r, 2 * r); }
     else { x.fillStyle = c; x.fillRect(p.x - r, p.y - r, 2 * r, 2 * r); x.strokeStyle = 'rgba(0,0,0,.75)'; x.lineWidth = 1 * s; x.strokeRect(p.x - r, p.y - r, 2 * r, 2 * r); }
   }
-  if ($('cstrnames').checked && pts.length <= 1500) drawNames(x, pts.filter(q => q[2][2]).map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H));
+  if ($('cstrnames').checked && pts.length <= 1500) drawNames(x, pts.filter(q => q[2][2] && !rowOff(x, { cstr: [q] })).map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H));
   return pts;
 }
 function cstrPopup(d) {
@@ -1591,7 +1597,7 @@ function cstrPopup(d) {
   return `<b>${esc(d[2] || d[3] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>Canal structures</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr></table>`;
 }
 function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor, onePerName) { // returns [{ rv, sp: screen polylines }] for click tests
-  const shown = [];
+  const shown = [], lk = layerKey(list);
   x.lineJoin = x.lineCap = 'round';
   x.strokeStyle = typeof color === 'function' ? '#fff' : color; // a function gives each line its own colour
   for (const rv of list) {
@@ -1609,8 +1615,9 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
       for (let i = 0; i < p.length; i += 2) { const q = proj([p[i], p[i + 1]]); pts.push(q.x, q.y); i ? x.lineTo(q.x, q.y) : x.moveTo(q.x, q.y); }
       sp.push(pts);
     });
-    x.stroke();
-    if (sp.length) shown.push({ rv, sp });
+    const off = rowOff(x, { [lk]: [{ rv }] });
+    if (!off) x.stroke();
+    if (sp.length) shown.push({ rv, sp, off });
   }
   x.setLineDash([]);
   if ($(namesId).checked) { // names turned along the river, skipping overlaps and rivers too short on screen
@@ -1619,8 +1626,8 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
     x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = textColor;
     // longest pieces first, so a river is named on its main channel
     const order = onePerName ? [...shown].sort((a, b2) => (b2.rv.km || 0) - (a.rv.km || 0)) : shown;
-    for (const { rv, sp } of order) {
-      if (!rv.n || rv.w === 'Char' || (onePerName && named.has(rv.n))) continue;
+    for (const { rv, sp, off } of order) {
+      if (off || !rv.n || rv.w === 'Char' || (onePerName && named.has(rv.n))) continue;
       const tw = x.measureText(rv.n).width, a0 = proj([rv.b[2], rv.b[1]]), a1 = proj([rv.b[0], rv.b[3]]);
       if (Math.hypot(a1.x - a0.x, a1.y - a0.y) < tw * 1.5) continue;
       // usual spot (middle of the river) if it is inside the frame, else the middle of its longest stretch inside the frame
@@ -1663,15 +1670,18 @@ function drawJica(x, proj, s, W, H, b, emb = false) { // returns [{ rv, sp }] li
     const prop = rv.st === 'Proposed', col = (JICA_KIND[rv.k] || JICA_KIND.rev)[0]; // proposed ones follow the 'Proposed work' legend row
     const [jw, jd] = lineLook(x, prop ? '#bdbdbd' : col, prop, 2.6 * s, prop ? [6 * s, 4 * s] : []);
     x.setLineDash(jd);
-    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = jw + 1.9 * s; x.stroke();
-    x.strokeStyle = col; x.lineWidth = jw; x.stroke();
-    if (sp.length) shown.push({ rv, sp });
+    const off = rowOff(x, { [emb ? 'jicaemb' : 'jica']: [{ rv }] });
+    if (!off) {
+      x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = jw + 1.9 * s; x.stroke();
+      x.strokeStyle = col; x.lineWidth = jw; x.stroke();
+    }
+    if (sp.length) shown.push({ rv, sp, off });
   }
   x.setLineDash([]);
   if ($(namesId).checked) { // one name per work (repeated pieces of the same work share a name), placed at its middle
     const items = [], named = new Set(), R = nameRect(W, H);
-    for (const { rv, sp } of shown) {
-      if (!rv.n || named.has(rv.n)) continue;
+    for (const { rv, sp, off } of shown) {
+      if (off || !rv.n || named.has(rv.n)) continue;
       let p = proj(rv.lab);
       if (!inRect(p, R, 2 * s, 8 * s)) { const at = lineLabelPt(sp, R, 2 * s, 8 * s); if (!at) continue; p = at.p; } // inside the frame
       named.add(rv.n); items.push([p.x + 6 * s, p.y, rv.n, false, p.x]);
@@ -1692,10 +1702,11 @@ function drawJicaPt(x, proj, s, W, H, b) { // orange diamonds; returns drawn poi
     if (!b.contains([d[0], d[1]])) continue;
     const p = proj([d[0], d[1]]); if (p.x < -r || p.y < -r || p.x > W + r || p.y > H + r) continue;
     pts.push([p.x, p.y, d]);
+    if (rowOff(x, { jicapt: [1] })) continue;
     x.beginPath(); x.moveTo(p.x, p.y - r); x.lineTo(p.x + r, p.y); x.lineTo(p.x, p.y + r); x.lineTo(p.x - r, p.y); x.closePath();
     x.fillStyle = JICAPT_COLOR; x.fill(); x.stroke();
   }
-  if ($('jicaptnames').checked) drawNames(x, pts.map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H));
+  if ($('jicaptnames').checked && !rowOff(x, { jicapt: [1] })) drawNames(x, pts.map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H));
   return pts;
 }
 function jicaPtPopup(d) {
@@ -2428,7 +2439,7 @@ if (recall('marksBig', false)) idbDo('readonly', s => s.get('marks')).then(v => 
 // ---- draw marks on an export canvas; proj: [lat, lon] -> canvas point, s: scale
 function drawMarks(x, proj, s) {
   x.lineJoin = x.lineCap = 'round'; x.setLineDash([]);
-  const marks = shownMarks(); // hidden folders stay off saved images
+  const marks = shownMarks().filter(m => !rowOff(x, { marks: [m] })); // hidden folders (and unticked legend rows) stay off saved images
   for (const m of marks) if (m.type === 'path') {
     x.beginPath();
     for (const part of partsOf(m)) part.forEach((ll, i) => { const p = proj(ll); i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); });
@@ -2982,6 +2993,9 @@ function recolorCtx(x) {
   return x;
 }
 const legKey = i => [i.t, i.c, i.sym, !!i.dash].join('|');
+// a row unticked in the save preview also hides its features there: u is one feature in the shape legendItems() reads
+const rowOff = (x, u) => !!x._styled && frameLay.legOff.length > 0 && legendItems(u).some(i => frameLay.legOff.includes(legKey(i)));
+const layerKey = list => Object.keys(extra).find(k => extra[k] && extra[k].data === list); // which layer a data list belongs to
 let placeTmp = null;
 // draws one element: fn draws it at its usual spot and returns its box [x, y, w, h]; if it has been moved in the preview,
 // it is drawn on a spare canvas and copied to its new spot. Boxes are kept on c._boxes for the preview's drag handles.
@@ -3154,7 +3168,7 @@ let WORLD = null, worldLoading = null;
 const unwrapRing = r => { for (let i = 1; i < r.length; i++) { const d = r[i][0] - r[i - 1][0]; if (Math.abs(d) > 180) r[i][0] -= Math.round(d / 360) * 360; } };
 const ringBox = r => { let a = Infinity, b = 90, c = -Infinity, d = -90; for (const [lng, lat] of r) { a = Math.min(a, lng); b = Math.min(b, lat); c = Math.max(c, lng); d = Math.max(d, lat); } return [a, b, c, d]; };
 function ensureWorld() {
-  if (WORLD || !$('inset').checked || !$('furn').checked) return Promise.resolve();
+  if (WORLD || !$('inset').checked) return Promise.resolve();
   return worldLoading = worldLoading || (async () => {
     try {
       if (!window.topojson) await loadScript('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js');
@@ -3265,12 +3279,14 @@ function addMapFrame(img, f) {
   const ticks = (a, b, s) => { const r = []; for (let v = Math.ceil(a / s - 1e-9) * s; v <= b + 1e-9; v += s) r.push(v); return r; };
   const lats = ticks(se.lat, nw.lat, latStep), lngs = ticks(nw.lng, se.lng, lngStep);
   const latTxt = lats.map(v => fmtDeg(v, latStep, 'N', 'S')), lngTxt = lngs.map(v => fmtDeg(v, lngStep, 'E', 'W'));
-  const Lm = Math.round(fs * 1.6 + tick), Tm = Lm; // side labels run vertically, so all margins match
+  const border = $('furn').checked; // unticked: no border or lat/lon, everything else stays
+  const Lm = border ? Math.round(fs * 1.6 + tick) : 0, Tm = Lm; // side labels run vertically, so all margins match
   const c = newCanvas(W + 2 * Lm, H + 2 * Tm, '#fff'), x = c.getContext('2d');
   c._inner = [Lm, Tm, W, H]; // the map picture inside the border: moved parts stay in here
   const clamp = (v, t, max) => { const h = meas.measureText(t).width / 2 + 2; return Math.min(max - h, Math.max(h, v)); };
   x.drawImage(img, Lm, Tm);
   // border + ticks + labels outside the image
+  if (border) {
   x.strokeStyle = '#000'; x.fillStyle = '#000'; x.lineWidth = lw * 1.5; x.strokeRect(Lm, Tm, W, H);
   x.lineWidth = lw; x.font = font;
   x.beginPath();
@@ -3290,6 +3306,7 @@ function addMapFrame(img, f) {
       x.textAlign = 'center'; x.textBaseline = base; x.fillText(latTxt[i], 0, 0); x.restore();
     }
   });
+  }
   // scale bar (bottom-left, inside the image)
   const mpp = 40075016.686 * Math.cos(mid.lat * Math.PI / 180) / (256 * 2 ** z); // metres per pixel
   const target = W * 0.22 * mpp, p10 = 10 ** Math.floor(Math.log10(target));
@@ -3371,8 +3388,8 @@ function drawTitle(x, title, left, top, fs, room) {
 }
 // saved JPGs: with the map frame on, the date goes under the scale bar instead of the top-left label
 function finishJpg(f, mode) {
-  if ($('furn').checked) return addMapFrame(composeFrame(f, '0'), f);
-  // no frame: the map title (if any) at the top-left, the date label just under it
+  if ($('furn').checked || mode === '0') return addMapFrame(composeFrame(f, '0'), f); // Save Map: the border itself is optional
+  // a timelapse frame without the border: the map title (if any) at the top-left, the date label just under it
   const W = f.canvas.width, fs = Math.max(12, Math.round(W / 65)), title = $('maptitle').value.trim(), room = W - 16 - fs * 1.2;
   const titleH = title && !frameLay.pos.title ? Math.ceil(titleSize(title, fs, room) * 1.5) + 6 : 0; // a moved title leaves the corner free
   const c = composeFrame(f, mode, null, 8 + titleH);
@@ -3410,13 +3427,13 @@ document.body.insertAdjacentHTML('beforeend', `<div id="mprev" role="dialog" ari
     <div class="subhd">Map title</div>
     <input id="mptitle" type="text" maxlength="120" placeholder="No title">
     <div class="subhd">Show on map</div>
-    <label><input type="checkbox" id="mp-furn"> Border, lat/lon &amp; frame</label>
+    <label><input type="checkbox" id="mp-furn"> Border &amp; lat/lon</label>
     <label><input type="checkbox" id="mp-north"> North arrow</label>
     <label><input type="checkbox" id="mp-scale"> Scale bar &amp; date</label>
     <label><input type="checkbox" id="mp-inset"> Location map</label>
     <label><input type="checkbox" id="mp-legend"> Legend</label>
     <div class="subhd">Legend items</div>
-    <div class="hint">Untick to leave a row out. Click a colour to change it on the saved map too; double-click it for the original. Items that share a colour change together. Lines and outlines also have a line type and width.</div>
+    <div class="hint">Untick to hide an item from the map and legend. Click a colour to change it on the saved map too; double-click it for the original. Items that share a colour change together. Lines and outlines also have a line type and width.</div>
     <div id="mpleg"></div>
     <div id="mpbtns"><button id="mpsave">Save JPG</button><button id="mpreset" class="sec2" title="Put every part back in its usual spot and restore the original colours">Reset</button><button id="mpcancel" class="sec2">Cancel</button></div>
   </div></div>`);
@@ -3479,7 +3496,6 @@ function openMapPreview(f) {
       $('mptitle').value = $('maptitle').value;
       $('mp-furn').checked = furn; $('mp-legend').checked = $('legend').checked; $('mp-inset').checked = $('inset').checked;
       $('mp-north').checked = !frameLay.hide.north; $('mp-scale').checked = !frameLay.hide.scale;
-      for (const id of ['mp-north', 'mp-scale', 'mp-inset']) { $(id).disabled = !furn; $(id).parentElement.classList.toggle('off', !furn); }
     };
     const legendList = () => {
       const el = $('mpleg'), items = c._used ? legendItems(c._used) : [], off = new Set(frameLay.legOff);
@@ -3489,7 +3505,7 @@ function openMapPreview(f) {
         const row = document.createElement('div'), lb = document.createElement('label'), cb = document.createElement('input'), k = legKey(it);
         row.className = 'mprow';
         cb.type = 'checkbox'; cb.checked = !off.has(k); cb.disabled = !$('legend').checked;
-        cb.onchange = () => { frameLay.legOff = cb.checked ? frameLay.legOff.filter(x => x !== k) : [...frameLay.legOff, k]; saveLay(); render(); };
+        cb.onchange = () => { frameLay.legOff = cb.checked ? frameLay.legOff.filter(x => x !== k) : [...frameLay.legOff, k]; saveLay(); ovVersion++; render(); };
         lb.classList.toggle('off', cb.disabled);
         lb.append(cb, Object.assign(document.createElement('span'), { className: 'lt', textContent: it.t, title: it.t }));
         row.appendChild(lb);
@@ -3531,7 +3547,7 @@ function openMapPreview(f) {
     $('mp-legend').onchange = () => { setBox('legend', $('mp-legend').checked); render(); };
     $('mp-north').onchange = () => { frameLay.hide.north = !$('mp-north').checked; saveLay(); render(); };
     $('mp-scale').onchange = () => { frameLay.hide.scale = !$('mp-scale').checked; saveLay(); render(); };
-    $('mpreset').onclick = () => { frameLay.pos = {}; frameLay.size = {}; frameLay.colors = {}; frameLay.lines = {}; saveLay(); ovVersion++; render(); };
+    $('mpreset').onclick = () => { frameLay.pos = {}; frameLay.size = {}; frameLay.colors = {}; frameLay.lines = {}; frameLay.legOff = []; saveLay(); ovVersion++; render(); };
     const onResize = () => c && handles();
     const key = e => { if (e.key === 'Escape') close(false); };
     const close = ok => {
