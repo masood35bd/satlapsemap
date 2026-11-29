@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="sat-image-bd-icon-32x32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="sat-image-bd-icon-192x192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="sat-image-bd-icon-180x180.png">
-<link rel="manifest" href="site.webmanifest">
+<link rel="manifest" href="site.webmanifest" crossorigin="use-credentials"><!-- send cookies: the site.je host answers cookie-less requests with its anti-bot page -->
 <meta name="theme-color" content="#0f1720">
 <meta name="apple-mobile-web-app-title" content="SatLapseMap">
 <!-- description and link-preview tags (WhatsApp, Facebook, LinkedIn, X) -->
@@ -208,6 +208,9 @@
   #mpside label.off { opacity:.45; cursor:default; }
   #mpside input[type=checkbox] { width:auto; margin:0; }
   #mpside .hint { color:var(--muted); font-size:12px; line-height:1.4; }
+  #mpleg .mpline { display:flex; gap:6px; margin:0 0 4px 22px; }
+  #mpleg .mpline select { flex:1; min-width:0; width:auto; padding:2px 4px; margin:0; font-size:11.5px; }
+  #mpleg .mpline select:disabled { opacity:.45; }
   #mpleg .sw { flex:0 0 auto; width:14px; height:10px; border:1px solid rgba(0,0,0,.4); border-radius:2px; }
   #mpleg .mprow { display:flex; align-items:center; gap:6px; }
   #mpleg .mprow label { flex:1; min-width:0; }
@@ -1491,8 +1494,10 @@ function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { //
     }
     screen.set(h, [rings, sb]);
     if (alpha) { x.globalAlpha = alpha; x.fillStyle = color; x.fill('evenodd'); x.globalAlpha = 1; }
-    x.strokeStyle = color; x.lineWidth = 1.5 * s; x.stroke();
+    const [aw, ad] = lineLook(x, color, false, 1.5 * s, []);
+    x.strokeStyle = color; x.lineWidth = aw; x.setLineDash(ad); x.stroke();
   }
+  x.setLineDash([]);
   if ($(namesId).checked) {
     const items = [];
     for (const h of shown) { // only name areas big enough on screen to hold the name, at a spot inside the frame
@@ -1594,7 +1599,9 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
     const lw = widthOf(rv); if (!(lw > 0)) continue; // width 0 = hidden at this zoom
     if (typeof color === 'function') x.strokeStyle = color(rv);
     const sp = [];
-    x.lineWidth = lw * s; x.setLineDash(rv.w === 'Char' ? [2 * s, 3 * s] : rv.st === 'Proposed' ? [6 * s, 4 * s] : []); // dotted chars, dashed proposed works
+    const dotted = rv.w === 'Char', prop = rv.st === 'Proposed'; // dotted chars, dashed proposed works
+    const [pw, pd] = lineLook(x, typeof color === 'function' ? color(rv) : color, dotted || prop, lw * s, dotted ? [2 * s, 3 * s] : prop ? [6 * s, 4 * s] : []);
+    x.lineWidth = pw; x.setLineDash(pd);
     x.beginPath();
     rv.p.forEach((p, k) => {
       if (!boxInView(rv.pb[k], b)) return;
@@ -1653,9 +1660,11 @@ function drawJica(x, proj, s, W, H, b, emb = false) { // returns [{ rv, sp }] li
       sp.push(pts);
     });
     // dark casing first so the line stands out on any imagery
-    x.setLineDash(rv.st === 'Proposed' ? [6 * s, 4 * s] : []);
-    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 4.5 * s; x.stroke();
-    x.strokeStyle = (JICA_KIND[rv.k] || JICA_KIND.rev)[0]; x.lineWidth = 2.6 * s; x.stroke();
+    const prop = rv.st === 'Proposed', col = (JICA_KIND[rv.k] || JICA_KIND.rev)[0]; // proposed ones follow the 'Proposed work' legend row
+    const [jw, jd] = lineLook(x, prop ? '#bdbdbd' : col, prop, 2.6 * s, prop ? [6 * s, 4 * s] : []);
+    x.setLineDash(jd);
+    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = jw + 1.9 * s; x.stroke();
+    x.strokeStyle = col; x.lineWidth = jw; x.stroke();
     if (sp.length) shown.push({ rv, sp });
   }
   x.setLineDash([]);
@@ -2423,8 +2432,11 @@ function drawMarks(x, proj, s) {
   for (const m of marks) if (m.type === 'path') {
     x.beginPath();
     for (const part of partsOf(m)) part.forEach((ll, i) => { const p = proj(ll); i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); });
-    x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = (m.w + 2) * s; x.stroke();
-    x.strokeStyle = m.color; x.lineWidth = m.w * s; x.stroke();
+    const [mw, md] = lineLook(x, m.color, false, m.w * s, []);
+    x.setLineDash(md);
+    x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = mw + 2 * s; x.stroke();
+    x.strokeStyle = m.color; x.lineWidth = mw; x.stroke();
+    x.setLineDash([]);
   }
   // white caption box with black text, centred at (cx, cy) and turned rot degrees
   // same size, text size and line wrapping as the caption on the map (padding 3×8 px, border 1.5 px, line height 1.2)
@@ -2630,7 +2642,8 @@ function overlayCanvas(g) {
   x.lineJoin = x.lineCap = 'round';
   for (const k of on) {
     const d = LAYERS[k];
-    x.strokeStyle = d.color; x.lineWidth = d.w * s; x.setLineDash(d.dash ? d.dash.map(v => v * s) : []);
+    const [lw, ld] = lineLook(x, d.color, !!d.dash, d.w * s, d.dash ? d.dash.map(v => v * s) : []);
+    x.strokeStyle = d.color; x.lineWidth = lw; x.setLineDash(ld);
     for (const f of ov[k].feats) {
       x.beginPath();
       f.pts.forEach((ll, i) => { const p = map.project(ll, g.z); i ? x.lineTo(p.x - g.nw.x, p.y - g.nw.y) : x.moveTo(p.x - g.nw.x, p.y - g.nw.y); });
@@ -2942,6 +2955,16 @@ function legendItems(u) {
 let frameLay = Object.assign({ pos: {}, hide: {}, legOff: [], colors: {} }, recall('frameLay', {}));
 if (!frameLay.colors) frameLay.colors = {};
 if (!frameLay.size) frameLay.size = {}; // key -> size factor set in the preview (1 = normal)
+if (!frameLay.lines) frameLay.lines = {}; // line type / width picked in the preview: lineKey -> { d: LINE_DASH name, w: width factor }
+const lineKey = (c, dashed) => (hex6(c) || c) + (dashed ? '|d' : ''); // by original colour; proposed/dotted lines kept apart
+const LINE_DASH = { solid: () => [], dash: w => [3 * w, 3 * w], long: w => [6 * w, 3 * w], dot: w => [0.01, 2.2 * w], dashdot: w => [3 * w, 2.5 * w, 0.01, 2.5 * w] }; // round line ends
+// a line's width and dash pattern on a saved map (canvas px); w and dash are the layer's own, x the canvas being drawn on
+function lineLook(x, c, dashed, w, dash) {
+  const o = x._styled && frameLay.lines[lineKey(c, dashed)];
+  if (!o) return [w, dash];
+  const nw = w * (o.w || 1);
+  return [nw, o.d ? LINE_DASH[o.d](nw) : dash.map(v => v * (o.w || 1))];
+}
 const saveLay = () => store('frameLay', frameLay);
 const recolor = v => (typeof v === 'string' && v[0] === '#' && frameLay.colors[hex6(v)]) || v;
 const hex6 = v => { // '#abc' / '#AABBCC' → '#aabbcc'; anything else → null
@@ -2950,6 +2973,7 @@ const hex6 = v => { // '#abc' / '#AABBCC' → '#aabbcc'; anything else → null
 };
 // a canvas context whose fill and stroke colours pass through recolor(): every layer drawn on it follows the picked colours
 function recolorCtx(x) {
+  x._styled = true; // saved maps: line types and widths from the preview apply too
   const P = CanvasRenderingContext2D.prototype;
   for (const k of ['fillStyle', 'strokeStyle']) {
     const d = Object.getOwnPropertyDescriptor(P, k);
@@ -2989,13 +3013,15 @@ function placeEl(c, key, fn) {
 // Returns its box [x, y, w, h].
 function drawLegend(x, used, left, bottom, fs, maxH) {
   if (!used || !$('legend').checked) return;
-  const f = Math.max(10, Math.round(fs * 0.85)), row = Math.round(f * 1.4), sw = f * 1.4, pad = Math.round(f * 0.6);
+  const f = Math.max(10, Math.round(fs * 0.85)), row = Math.round(f * 1.4), pad = Math.round(f * 0.6);
+  let sw = f * 1.4;
   const off = new Set(frameLay.legOff);
   let items = legendItems(used).filter(i => !off.has(legKey(i))) // rows unticked in the preview are left out
-    .map(i => ({ ...i, c: recolor(i.c) })); // in the colour picked in the preview
+    .map(i => ({ ...i, c: recolor(i.c), ls: frameLay.lines[lineKey(i.c, !!(i.dash || i.dot))] })); // colour and line style picked in the preview
   const fit = Math.floor((maxH - pad * 2) / row) - 1; // one row for the heading
   if (!items.length || fit < 1) return;
   items = items.slice(0, fit);
+  if (items.some(i => i.ls && (i.sym === 'line' || i.sym === 'area'))) sw = f * 2.2; // room to show the line type
   x.save();
   x.font = `bold ${f}px system-ui,sans-serif`; let tw = x.measureText('Legend').width;
   x.font = `${f}px system-ui,sans-serif`; for (const i of items) tw = Math.max(tw, x.measureText(i.t).width);
@@ -3023,11 +3049,14 @@ function drawLegend(x, used, left, bottom, fs, maxH) {
       const ah = f * 0.6;
       x.rect(sx, cy - ah / 2, sw, ah);
       if (it.a) { x.globalAlpha = Math.min(1, it.a * 2); x.fill(); x.globalAlpha = 1; } // shading a bit stronger than on the map, to show on white
-      x.strokeStyle = it.c; x.lineWidth = Math.max(1, f * 0.09); x.stroke();
+      const aw = Math.max(1, f * 0.09) * (it.ls && it.ls.w || 1);
+      if (it.ls && it.ls.d) x.setLineDash(LINE_DASH[it.ls.d](aw));
+      x.strokeStyle = it.c; x.lineWidth = aw; x.stroke();
     } else { // line: a thin dark casing under light colours so they show on white
-      const lw = Math.max(1.5, f * 0.15);
+      const lw = Math.min(row * 0.6, Math.max(1.5, f * 0.15) * (it.ls && it.ls.w || 1));
       x.moveTo(sx + lw / 2, cy); x.lineTo(sx + sw - lw / 2, cy);
-      if (it.dash) { x.setLineDash([f * 0.35, f * 0.22]); x.lineCap = 'butt'; } else if (it.dot) x.setLineDash([f * 0.05, f * 0.25]);
+      if (it.ls && it.ls.d) x.setLineDash(LINE_DASH[it.ls.d](lw));
+      else if (it.dash) { x.setLineDash([f * 0.35, f * 0.22]); x.lineCap = 'butt'; } else if (it.dot) x.setLineDash([f * 0.05, f * 0.25]);
       x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = lw + Math.max(1, f * 0.08); x.stroke();
       x.strokeStyle = it.c; x.lineWidth = lw; x.stroke();
     }
@@ -3387,7 +3416,7 @@ document.body.insertAdjacentHTML('beforeend', `<div id="mprev" role="dialog" ari
     <label><input type="checkbox" id="mp-inset"> Location map</label>
     <label><input type="checkbox" id="mp-legend"> Legend</label>
     <div class="subhd">Legend items</div>
-    <div class="hint">Untick to leave a row out. Click a colour to change it on the saved map too; double-click it for the original. Items that share a colour change together.</div>
+    <div class="hint">Untick to leave a row out. Click a colour to change it on the saved map too; double-click it for the original. Items that share a colour change together. Lines and outlines also have a line type and width.</div>
     <div id="mpleg"></div>
     <div id="mpbtns"><button id="mpsave">Save JPG</button><button id="mpreset" class="sec2" title="Put every part back in its usual spot and restore the original colours">Reset</button><button id="mpcancel" class="sec2">Cancel</button></div>
   </div></div>`);
@@ -3473,7 +3502,27 @@ function openMapPreview(f) {
           row.appendChild(col);
         } else row.appendChild(Object.assign(document.createElement('span'), { className: 'sw', style: `background:${it.c}` }));
         el.appendChild(row);
+        if (orig && (it.sym === 'line' || it.sym === 'area')) el.appendChild(lineRow(lineKey(orig, !!(it.dash || it.dot)), cb.disabled || !cb.checked));
       }
+    };
+    // line type and width for a legend row (and the matching lines on the map)
+    const lineRow = (key, off) => {
+      const row = Object.assign(document.createElement('div'), { className: 'mpline' }), cur = frameLay.lines[key] || {};
+      const pick = (opts, val, title, prop, read) => {
+        const sel = document.createElement('select'); sel.title = title; sel.disabled = off;
+        for (const [v, t] of opts) sel.add(new Option(t, v));
+        sel.value = val;
+        sel.onchange = () => {
+          const o = Object.assign({}, frameLay.lines[key]);
+          if (sel.value) o[prop] = read(sel.value); else delete o[prop];
+          if (o.d || o.w) frameLay.lines[key] = o; else delete frameLay.lines[key];
+          saveLay(); ovVersion++; render();
+        };
+        row.appendChild(sel);
+      };
+      pick([['', 'Original line'], ['solid', 'Solid'], ['dash', 'Dashed'], ['long', 'Long dash'], ['dot', 'Dotted'], ['dashdot', 'Dash-dot']], cur.d || '', 'Line type', 'd', v => v);
+      pick([['0.5', 'Very thin'], ['0.75', 'Thin'], ['', 'Normal width'], ['1.5', 'Thick'], ['2', 'Thicker'], ['3', 'Thickest']], cur.w ? String(cur.w) : '', 'Line width', 'w', Number);
+      return row;
     };
     const setBox = (id, v) => { $(id).checked = v; $(id).onchange(); };
     $('mptitle').oninput = () => { $('maptitle').value = $('mptitle').value; store('maptitle', $('maptitle').value); render(); };
@@ -3482,7 +3531,7 @@ function openMapPreview(f) {
     $('mp-legend').onchange = () => { setBox('legend', $('mp-legend').checked); render(); };
     $('mp-north').onchange = () => { frameLay.hide.north = !$('mp-north').checked; saveLay(); render(); };
     $('mp-scale').onchange = () => { frameLay.hide.scale = !$('mp-scale').checked; saveLay(); render(); };
-    $('mpreset').onclick = () => { frameLay.pos = {}; frameLay.size = {}; frameLay.colors = {}; saveLay(); ovVersion++; render(); };
+    $('mpreset').onclick = () => { frameLay.pos = {}; frameLay.size = {}; frameLay.colors = {}; frameLay.lines = {}; saveLay(); ovVersion++; render(); };
     const onResize = () => c && handles();
     const key = e => { if (e.key === 'Escape') close(false); };
     const close = ok => {
