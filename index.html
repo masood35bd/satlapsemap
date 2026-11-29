@@ -196,20 +196,21 @@
   #mprev.on { display:flex; }
   #mpstage { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto; }
   #mpwrap { position:relative; line-height:0; box-shadow:0 4px 24px rgba(0,0,0,.5); }
-  #mpcanvas { display:block; max-width:calc(100vw - 340px); max-height:calc(100vh - 32px); width:auto; height:auto; background:#fff; }
+  #mpcanvas { display:block; max-width:calc(100vw - 410px); max-height:calc(100vh - 32px); width:auto; height:auto; background:#fff; }
   .mph { position:absolute; border:2px dashed #35c2a1; background:rgba(53,194,161,.08); cursor:move; box-sizing:border-box; touch-action:none; }
   .mph:hover, .mph.drag { background:rgba(53,194,161,.22); border-style:solid; }
   .mph .mprs { position:absolute; right:-4px; bottom:-4px; width:8px; height:8px; background:#35c2a1; border:1px solid #fff; border-radius:2px; cursor:nwse-resize; box-sizing:border-box; touch-action:none; }
   .mph span { display:none; } /* the part's name shows as the box's hover tip instead */
-  #mpside { width:300px; flex:0 0 300px; background:var(--panel); color:var(--text); border-left:1px solid var(--line); padding:14px 16px; overflow-y:auto; font-size:13px; box-sizing:border-box; display:flex; flex-direction:column; gap:4px; }
+  #mpside { width:370px; flex:0 0 370px; background:var(--panel); color:var(--text); border-left:1px solid var(--line); padding:14px 16px; overflow-y:auto; font-size:13px; box-sizing:border-box; display:flex; flex-direction:column; gap:4px; }
   #mpside h3 { margin:0 0 4px; font-size:15px; }
   #mpside .subhd { margin-top:10px; }
   #mpside label { display:flex; align-items:center; gap:8px; margin:3px 0; cursor:pointer; }
   #mpside label.off { opacity:.45; cursor:default; }
   #mpside input[type=checkbox] { width:auto; margin:0; }
   #mpside .hint { color:var(--muted); font-size:12px; line-height:1.4; }
-  #mpleg .mpline { display:flex; gap:6px; margin:0 0 4px 22px; }
-  #mpleg .mpline select { flex:1; min-width:0; width:auto; padding:2px 4px; margin:0; font-size:11.5px; }
+  #mpleg .mpline { display:flex; gap:4px; flex:0 0 auto; }
+  #mpleg .mpline select { width:66px; padding:1px 2px; margin:0; font-size:11px; }
+  #mpleg .mpline select + select { width:52px; }
   #mpleg .mpline select:disabled { opacity:.45; }
   #mpleg .sw { flex:0 0 auto; width:14px; height:10px; border:1px solid rgba(0,0,0,.4); border-radius:2px; }
   #mpleg .mprow { display:flex; align-items:center; gap:6px; }
@@ -3423,17 +3424,15 @@ document.body.insertAdjacentHTML('beforeend', `<div id="mprev" role="dialog" ari
   <div id="mpstage"><div id="mpwrap"><canvas id="mpcanvas"></canvas></div></div>
   <div id="mpside">
     <h3>Map preview</h3>
-    <div class="hint">Drag the outlined boxes on the map to move them, and drag a box's bottom-right corner to make it bigger or smaller. Double-click a box to put it back. This layout is kept for your next saves too.</div>
     <div class="subhd">Map title</div>
     <input id="mptitle" type="text" maxlength="120" placeholder="No title">
     <div class="subhd">Show on map</div>
     <label><input type="checkbox" id="mp-furn"> Border &amp; lat/lon</label>
     <label><input type="checkbox" id="mp-north"> North arrow</label>
-    <label><input type="checkbox" id="mp-scale"> Scale bar &amp; date</label>
+    <label><input type="checkbox" id="mp-scale"> Scale bar</label>
     <label><input type="checkbox" id="mp-inset"> Location map</label>
     <label><input type="checkbox" id="mp-legend"> Legend</label>
     <div class="subhd">Legend items</div>
-    <div class="hint">Untick to hide an item from the map and legend. Click a colour to change it on the saved map too; double-click it for the original. Items that share a colour change together. Lines and outlines also have a line type and width.</div>
     <div id="mpleg"></div>
     <div id="mpbtns"><button id="mpsave">Save JPG</button><button id="mpreset" class="sec2" title="Put every part back in its usual spot and restore the original colours">Reset</button><button id="mpcancel" class="sec2">Cancel</button></div>
   </div></div>`);
@@ -3518,7 +3517,7 @@ function openMapPreview(f) {
           row.appendChild(col);
         } else row.appendChild(Object.assign(document.createElement('span'), { className: 'sw', style: `background:${it.c}` }));
         el.appendChild(row);
-        if (orig && (it.sym === 'line' || it.sym === 'area')) el.appendChild(lineRow(lineKey(orig, !!(it.dash || it.dot)), cb.disabled || !cb.checked));
+        if (orig && (it.sym === 'line' || it.sym === 'area')) row.insertBefore(lineRow(lineKey(orig, !!(it.dash || it.dot)), cb.disabled || !cb.checked), row.lastChild); // same line, before the colour
       }
     };
     // line type and width for a legend row (and the matching lines on the map)
@@ -3536,8 +3535,8 @@ function openMapPreview(f) {
         };
         row.appendChild(sel);
       };
-      pick([['', 'Original line'], ['solid', 'Solid'], ['dash', 'Dashed'], ['long', 'Long dash'], ['dot', 'Dotted'], ['dashdot', 'Dash-dot']], cur.d || '', 'Line type', 'd', v => v);
-      pick([['0.5', 'Very thin'], ['0.75', 'Thin'], ['', 'Normal width'], ['1.5', 'Thick'], ['2', 'Thicker'], ['3', 'Thickest']], cur.w ? String(cur.w) : '', 'Line width', 'w', Number);
+      pick([['', 'Type'], ['solid', 'Solid'], ['dash', 'Dash'], ['long', 'Long'], ['dot', 'Dot'], ['dashdot', 'Dash-dot']], cur.d || '', 'Line type', 'd', v => v);
+      pick([['0.5', '0.5×'], ['0.75', '0.75×'], ['', '1×'], ['1.5', '1.5×'], ['2', '2×'], ['3', '3×']], cur.w ? String(cur.w) : '', 'Line width', 'w', Number);
       return row;
     };
     const setBox = (id, v) => { $(id).checked = v; $(id).onchange(); };
