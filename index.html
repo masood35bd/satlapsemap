@@ -363,6 +363,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
+    <label class="main" data-tip="Name of each district, placed inside it (from gis_district_bnd.kmz)"><input type="checkbox" id="ov-distn"><span class="sw" style="width:14px;height:auto;background:none;font-size:12px;line-height:1;text-align:center">Aa</span>District names</label>
     <label class="main"><input type="checkbox" id="ov-marks" checked><span class="dot" style="background:#ffeb3b"></span>My placemarks &amp; paths</label>
   </div>
   <div id="ovst"></div>
@@ -1437,6 +1438,7 @@ const extra = {
   bankp: { file: 'bank-protection.js', global: 'BANK_PROTECTION', label: 'Bank protection', data: [], loading: null },
   dredge: { file: 'dredging.js', global: 'DREDGING', label: 'Dredging & re-excavation', data: [], loading: null },
   cstr: { file: 'canal-structures.js', global: 'CANAL_STRUCTURES', label: 'Canal structures', data: [], loading: null },
+  distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null }, // [name, lat, lon]
   // the JICA embankment lines belong to the "Embankment" layer: same data as 'jica', drawn by their own (hidden) layer
   jicaemb: { alias: 'jica', label: 'Embankment', get data() { return extra.jica.data; } },
 };
@@ -1955,6 +1957,17 @@ const polderLayer = new DataLayer({
     const h = hits.find(h => inHaor(h, e.latlng.lat, e.latlng.lng)); return h && polderPopup(h);
   },
 });
+// district names, each centred at a spot inside its district; ones that would overlap are left out
+function drawDistNames(x, proj, s, W, H, b) {
+  const items = [];
+  for (const [n, lat, lng] of extra.distn.data) {
+    if (!b.contains([lat, lng])) continue;
+    const p = proj([lat, lng]); if (p.x >= 0 && p.y >= 0 && p.x <= W && p.y <= H) items.push([p.x, p.y, n, true]);
+  }
+  x.save(); drawNames(x, items, s * 1.25, false, nameRect(W, H)); x.restore(); // a little larger than other layer names
+  return [];
+}
+const distnLayer = new DataLayer({ pane: 'distn', z: 448, draw: drawDistNames, pick: () => null });
 const jicaPtLayer = new DataLayer({ pane: 'jicapt', z: 447, draw: drawJicaPt, near: nearPt, pick: (e, hits) => { const d = nearPt(e, hits); return d && jicaPtPopup(d); } });
 const jicaLayer = new DataLayer({
   pane: 'jica', z: 439, draw: drawJica, near: (e, hits) => nearRiver(e, hits),
@@ -1998,9 +2011,9 @@ const worksHit = e => (map.hasLayer(cstrLayer) && !!nearPt(e, cstrLayer._hits)) 
 // true when a JICA structure or work (or one of the works above) is under the click: other layers' pop-ups then give way
 const jicaHit = e => (map.hasLayer(jicaPtLayer) && !!nearPt(e, jicaPtLayer._hits)) || (map.hasLayer(jicaLayer) && !!nearRiver(e, jicaLayer._hits)) ||
   (map.hasLayer(jicaEmbLayer) && !!nearRiver(e, jicaEmbLayer._hits)) || worksHit(e);
-const EXTRA_KEYS = ['wl', 'haor', 'haor81', 'major', 'roads', 'polder', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'cstr', 'jicaemb'];
+const EXTRA_KEYS = ['wl', 'haor', 'haor81', 'major', 'roads', 'polder', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'cstr', 'jicaemb', 'distn'];
 const extraLayer = { wl: wlLayer, haor: haorLayer, haor81: haor81Layer, river: riverLayer, major: majorLayer, roads: roadsLayer, polder: polderLayer, jica: jicaLayer, jicapt: jicaPtLayer,
-  ...workLayers, cstr: cstrLayer, jicaemb: jicaEmbLayer };
+  ...workLayers, cstr: cstrLayer, jicaemb: jicaEmbLayer, distn: distnLayer };
 async function setExtra(k) {
   if (!layerOn(k)) { map.removeLayer(extraLayer[k]); return; }
   if (!(await ensureExtra(k)) || !layerOn(k)) return;
@@ -2015,7 +2028,7 @@ for (const k of EXTRA_KEYS) {
   const nm = k + 'names';
   $('ov-' + k).checked = recall('ov-' + k, k === 'haor81'); // 52+29 haors ticked by default (shown once the group is on)
   $('ov-' + k).onchange = async () => { store('ov-' + k, $('ov-' + k).checked); ovVersion++; await setExtra(k); frames.length && showItem(pos); };
-  if (!$(nm)) continue; // 52+29 haors use the haor names tick
+  if (!$(nm)) { if (k === 'distn') setExtra(k); continue; } // 52+29 haors use the haor names tick; district names have none
   $(nm).checked = recall(nm, true);
   $(nm).onchange = () => { store(nm, $(nm).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
   setExtra(k);
@@ -2750,8 +2763,9 @@ const osmLayersOn = () => DRAW_ORDER.filter(k => subOn(k) && ov[k] && ov[k].feat
 function overlayCanvas(g) {
   const on = osmLayersOn(), bw = bwdbOn(), mk = marksOn(), wl = extraOn('wl'), ha = extraOn('haor'), h8 = extraOn('haor81'), rv = extraOn('river'), mj = extraOn('major'), rd = extraOn('roads'), po = extraOn('polder'), jw = extraOn('jica'), jp = extraOn('jicapt');
   const wk = WORK_ORDER.filter(extraOn), cs = extraOn('cstr'), je = extraOn('jicaemb'); // canal / embankment / bank protection / dredging lines, canal structures, JICA embankments
-  if (!on.length && !bw && !mk && !wl && !ha && !h8 && !rv && !mj && !rd && !po && !jw && !jp && !wk.length && !cs && !je) return null;
-  const key = [ovVersion, on.join(), bw, mk, wl, ha, h8, rv, mj, rd, po, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
+  const dn = extraOn('distn');
+  if (!on.length && !bw && !mk && !wl && !ha && !h8 && !rv && !mj && !rd && !po && !jw && !jp && !wk.length && !cs && !je && !dn) return null;
+  const key = [ovVersion, dn, on.join(), bw, mk, wl, ha, h8, rv, mj, rd, po, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
   if (ovCache.key === key) return ovCache.c;
   const c = newCanvas(g.w, g.h), x = recolorCtx(c.getContext('2d')), s = Math.max(1, g.w / 900); // colours picked in the save preview
   x.lineJoin = x.lineCap = 'round';
@@ -2782,6 +2796,7 @@ function overlayCanvas(g) {
   if (cs) u.cstr = drawCstr(x, proj, s, g.w, g.h, b);
   if (wl) u.wl = drawWl(x, proj, s, g.w, g.h, b);
   if (jp) u.jicapt = drawJicaPt(x, proj, s, g.w, g.h, b);
+  if (dn) drawDistNames(x, proj, s, g.w, g.h, b);
   if (mk) { drawMarks(x, ll => map.project(ll, g.z).subtract(g.nw), s); u.marks = shownMarks(); }
   c._used = inFrameOnly(u, proj, g.w, g.h);
   ovCache = { key, c };
