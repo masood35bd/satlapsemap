@@ -2964,7 +2964,7 @@ function composeFrame(f, mode, base, labelTop = 8) { // base: optional blended i
     x.fillStyle = '#fff'; x.font = `bold ${fs}px system-ui,sans-serif`; x.fillText(t1, 8 + pad, labelTop + fs * 0.22);
     if (t2) { x.fillStyle = '#d6dee8'; x.font = `${fs2}px system-ui,sans-serif`; x.fillText(t2, 8 + pad, labelTop + fs * 1.3); }
   }
-  const at = (f.kind === 'osm' ? '© OpenStreetMap' : f.attr + (osmUsed ? ' · Layers © OpenStreetMap contributors' : '')) + ' · by SatLapseMap'; // site name, always at the bottom-right corner
+  const at = (f.kind === 'osm' ? (f.vec ? '© OpenMapTiles ' : '') + '© OpenStreetMap' : f.attr + (osmUsed ? ' · Layers © OpenStreetMap contributors' : '')) + ' · by SatLapseMap'; // site name, always at the bottom-right corner
   const fa = Math.max(10, Math.round(c.width / 85));
   x.font = `${fa}px system-ui,sans-serif`; x.textBaseline = 'alphabetic';
   const aw = x.measureText(at).width;
