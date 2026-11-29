@@ -91,6 +91,15 @@
   #basemap { position:absolute; top:10px; right:10px; z-index:900; display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   #basemap button { width:auto; margin:0; border-radius:0; padding:6px 12px; }
   #basemap button + button { border-left:1px solid #178a6f; }
+  #lblbox { position:absolute; top:50px; right:10px; z-index:900; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:5px 10px; font-size:12px; }
+  #lblbox summary { cursor:pointer; font-weight:600; }
+  #lblbox[open] { width:170px; padding-bottom:8px; }
+  #lblbox label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 0; color:var(--text); }
+  #lblbox label.chk { justify-content:flex-start; }
+  #lblbox select { width:auto; padding:2px 4px; margin:0; }
+  #lblbox input[type=checkbox] { width:auto; margin:0; }
+  #lblbox input[type=color] { width:34px; height:22px; padding:0; margin:0; }
+  #lblbox button { margin:8px 0 0; padding:4px; }
   #badge { position:absolute; left:10px; bottom:24px; z-index:900; background:var(--badge); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12px; max-width:calc(100% - 20px); }
   /* timelapse preview: sits in the sidebar, under the Build button */
   #viewer { display:none; margin-top:10px; background:var(--hdr); border:1px solid var(--line); border-radius:8px; padding:8px; }
@@ -458,6 +467,14 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <div id="basemap">
       <button data-m="sat">Satellite</button><button data-m="hyb">Hybrid</button><button data-m="map">Map</button>
     </div>
+    <details id="lblbox" hidden>
+      <summary title="Change the names on the Map view">Map labels</summary>
+      <label class="chk"><input type="checkbox" id="lblshow"> Show labels</label>
+      <label>Size <select id="lblsize"><option value="0.75">Small</option><option value="1">Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="2">Largest</option></select></label>
+      <label>Text colour <input type="color" id="lblcolor"></label>
+      <label>Outline colour <input type="color" id="lblhalo"></label>
+      <button id="lblreset" type="button" class="sec">Reset</button>
+    </details>
     <div id="badge">Imagery: Esri World Imagery</div>
   </div>
 </main>
@@ -665,7 +682,7 @@ const SRC_INFO = {
   modis721: 'NASA MODIS Terra/Aqua false colour 7-2-1 via NASA GIBS, daily, 250 m'
 };
 function creditsTip() {
-  return `<b>Satellite image:</b> ${SRC_INFO[$('src').value] || 'Esri World Imagery'}<br><b>Map view:</b> OpenStreetMap<br><b>Map layer:</b> BWDB data` +
+  return `<b>Satellite image:</b> ${SRC_INFO[$('src').value] || 'Esri World Imagery'}<br><b>Map view:</b> OpenStreetMap data via OpenFreeMap<br><b>Map layer:</b> BWDB data` +
     `<br><br><b>Disclaimer:</b> Not all map layers have been verified. Please use them with caution.`;
 }
 function showTip(t) {
@@ -702,17 +719,96 @@ const refLayer = L.tileLayer(REF_URL, { maxZoom: 19, pane: 'labels', attribution
 const osmLayer = L.tileLayer(OSM_URL, { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' });
 
 let basemap = 'sat';
+// ---- Map view: a vector map (OpenFreeMap tiles drawn by MapLibre GL), so its labels can be restyled.
+// The OpenStreetMap picture tiles stay as a fallback when the vector map can't load (old browser, no WebGL).
+const VEC_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const VEC_ATTR = '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors';
+let lbl = Object.assign({ hide: false, size: 1, color: '', halo: '' }, recall('vecLabels', {}));
+let vecLayer = null, vecBase = null, vecReady = null, vecFailed = false;
+function vecLoad() { // MapLibre is fetched only when the Map view is used
+  return vecReady || (vecReady = (async () => {
+    document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css' }));
+    await loadScript('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js');
+    await loadScript('https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js');
+    const r = await fetch(VEC_STYLE_URL); if (!r.ok) throw new Error('map style ' + r.status);
+    vecBase = await r.json();
+  })().catch(e => { vecReady = null; throw e; }));
+}
+function scaleSize(v, k) { // a style's text size (number, zoom stops or expression) times k
+  if (v == null) return 16 * k;
+  if (typeof v === 'number') return v * k;
+  if (v.stops) return Object.assign({}, v, { stops: v.stops.map(([z, s]) => [z, scaleSize(s, k)]) });
+  if (Array.isArray(v) && String(v[0]).startsWith('interpolate')) return v.map((a, i) => i >= 4 && i % 2 === 0 ? scaleSize(a, k) : a);
+  if (Array.isArray(v) && v[0] === 'step') return v.map((a, i) => i >= 2 && i % 2 === 0 ? scaleSize(a, k) : a);
+  return ['*', k, v];
+}
+function vecStyled() { // the map style with the label choices applied
+  const st = JSON.parse(JSON.stringify(vecBase));
+  for (const l of st.layers) {
+    if (l.type !== 'symbol' || !l.layout || !l.layout['text-field']) continue;
+    if (lbl.hide) { l.layout['text-field'] = ''; continue; }
+    // English (Latin) names: MapLibre cannot join Bangla letters correctly
+    if (JSON.stringify(l.layout['text-field']).includes('name')) l.layout['text-field'] = ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+    l.paint = l.paint || {};
+    if (lbl.size !== 1) l.layout['text-size'] = scaleSize(l.layout['text-size'], lbl.size);
+    if (lbl.color) l.paint['text-color'] = lbl.color;
+    if (lbl.halo) { l.paint['text-halo-color'] = lbl.halo; l.paint['text-halo-width'] = l.paint['text-halo-width'] || 1.2; }
+  }
+  return st;
+}
+async function showVector() {
+  if (!vecFailed) try {
+    await vecLoad();
+    if (basemap !== 'map') return;
+    if (!vecLayer) vecLayer = L.maplibreGL({ style: vecStyled(), attribution: VEC_ATTR });
+    vecLayer.addTo(map); map.removeLayer(osmLayer);
+    return;
+  } catch (e) { vecFailed = true; vecLayer = null; setStatus('The vector map could not load, so its labels cannot be styled.'); }
+  if (basemap === 'map') osmLayer.addTo(map);
+  $('lblbox').hidden = true;
+}
+// the Map view drawn into a saved image of geometry g, with labels in the same proportion as on screen
+async function renderVector(g, ctx) {
+  await vecLoad();
+  const k = Math.min(6, Math.max(0.5, g.w / box.w));
+  const div = document.createElement('div');
+  div.style.cssText = `position:fixed;left:-20000px;top:0;width:${g.w / k}px;height:${g.h / k}px`;
+  document.body.appendChild(div);
+  const c = map.unproject(g.nw.add([g.w / 2, g.h / 2]), g.z);
+  let gl;
+  try {
+    gl = new maplibregl.Map({ container: div, style: vecStyled(), center: [c.lng, c.lat], zoom: g.z - 1 - Math.log2(k), pixelRatio: k,
+      interactive: false, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0, maxCanvasSize: [8192, 8192] });
+    await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('The map did not finish loading')), 45000); gl.once('idle', () => { clearTimeout(t); res(); }); });
+    ctx.drawImage(gl.getCanvas(), 0, 0, g.w, g.h);
+  } finally { if (gl) gl.remove(); div.remove(); }
+}
+function lblChanged() {
+  store('vecLabels', lbl);
+  if (vecLayer && vecBase && vecLayer.getMaplibreMap()) vecLayer.getMaplibreMap().setStyle(vecStyled());
+}
+function lblSync() {
+  $('lblshow').checked = !lbl.hide; $('lblsize').value = String(lbl.size);
+  $('lblcolor').value = lbl.color || '#333333'; $('lblhalo').value = lbl.halo || '#ffffff';
+}
 function setBasemap(m) {
   basemap = m;
   if (satNext) { map.removeLayer(satNext); satNext = null; }
-  [satLayer, refLayer, osmLayer].forEach(l => map.removeLayer(l));
-  if (m === 'map') osmLayer.addTo(map);
+  [satLayer, refLayer, osmLayer, vecLayer].forEach(l => l && map.removeLayer(l));
+  $('lblbox').hidden = m !== 'map' || vecFailed;
+  if (m === 'map') showVector();
   else { satLayer.addTo(map); if (m === 'hyb') refLayer.addTo(map); }
   document.querySelectorAll('#basemap button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   store('basemapV2', m);
   updateBadge();
 }
 document.querySelectorAll('#basemap button').forEach(b => b.onclick = () => setBasemap(b.dataset.m));
+lblSync();
+$('lblshow').onchange = () => { lbl.hide = !$('lblshow').checked; lblChanged(); };
+$('lblsize').onchange = () => { lbl.size = +$('lblsize').value; lblChanged(); };
+$('lblcolor').onchange = () => { lbl.color = $('lblcolor').value; lblChanged(); };
+$('lblhalo').onchange = () => { lbl.halo = $('lblhalo').value; lblChanged(); };
+$('lblreset').onclick = () => { lbl = { hide: false, size: 1, color: '', halo: '' }; lblSync(); lblChanged(); };
 
 // ================= export frame (4:3, 16:9, A4 portrait) =================
 let box = { x: 0, y: 0, w: 400, h: 300 };
@@ -1002,7 +1098,7 @@ function updateBadge() {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
     const el = $('badge'), tok = ++badgeTok;
-    if (basemap === 'map') { el.textContent = 'Map view · © OpenStreetMap contributors'; return; }
+    if (basemap === 'map') { el.textContent = 'Map view · © OpenFreeMap © OpenStreetMap contributors'; return; }
     if (dispOther) { el.textContent = `Imagery: ${fmtDay(dispOther.date)}${dispOther.sub ? ' · ' + dispOther.sub : ''}`; return; }
     if (!dispRel) { el.textContent = 'Imagery: Esri World Imagery (live)'; return; }
     const e = dateEntry(waybackCache.indexOf(dispRel));
@@ -3578,8 +3674,10 @@ $('savejpg').onclick = async () => {
     if (basemap === 'map') {
       const g = geom(19, resW), c = newCanvas(g.w, g.h, '#ddd');
       step('Rendering map…', 0.1);
-      const miss = await renderTiles(OSM_URL, g, c.getContext('2d'), tiles('Rendering map:', 0.1, 0.85));
-      f = { canvas: c, g, kind: 'osm', attr: '© OpenStreetMap contributors', miss };
+      let miss = 0, attr = VEC_ATTR;
+      try { if (vecFailed) throw new Error('no vector map'); await renderVector(g, c.getContext('2d')); }
+      catch (e) { attr = '© OpenStreetMap contributors'; miss = await renderTiles(OSM_URL, g, c.getContext('2d'), tiles('Rendering map:', 0.1, 0.85)); }
+      f = { canvas: c, g, kind: 'osm', attr, miss };
     } else if (dispOther) { // another source picked on the Historical imagery slider
       const hyb = basemap === 'hyb', S = SOURCES[slSrc], g = geom(18, resW), c = newCanvas(g.w, g.h, '#222');
       step('Rendering imagery…', 0.1);
