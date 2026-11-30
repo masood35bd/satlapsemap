@@ -363,7 +363,8 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
-    <label class="main" data-tip="District names on both sides of the district boundaries"><input type="checkbox" id="ov-distn"><span class="sw" style="width:14px;height:auto;background:none;font-size:12px;line-height:1;text-align:center">Aa</span>District names</label>
+    <div class="lrow"><label class="main" data-tip="District boundaries (white dashed line); district names on both sides of them"><input type="checkbox" id="ov-distn"><span class="sw" style="background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 8px);height:2px"></span>District boundaries</label>
+      <span class="opts"><label data-tip="Show names"><input type="checkbox" id="distnnames" checked>N</label></span></div>
     <label class="main"><input type="checkbox" id="ov-marks" checked><span class="dot" style="background:#ffeb3b"></span>My placemarks &amp; paths</label>
   </div>
   <div id="ovst"></div>
@@ -1957,7 +1958,7 @@ const polderLayer = new DataLayer({
     const h = hits.find(h => inHaor(h, e.latlng.lat, e.latlng.lng)); return h && polderPopup(h);
   },
 });
-// district names, written level on both sides of each boundary: one district's name on each side, facing each other
+// district boundaries (dashed), with the names written level on both sides of each boundary, facing each other
 // (the line itself is not drawn)
 function drawDistNames(x, proj, s, W, H, b) {
   const fs = Math.round(12 * s), R = nameRect(W, H) || [0, 0, W, H], boxes = [], areas = [];
@@ -1974,6 +1975,16 @@ function drawDistNames(x, proj, s, W, H, b) {
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > py) !== (p[j][1] > py) && px < (p[j][0] - p[i][0]) * (py - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
     return c;
   };
+  // the boundaries: white dashed line on a dark casing (line type, width and colour can be changed in the save preview)
+  if (areas.length && !rowOff(x, { distn: [1] })) {
+    const [lw, ld] = lineLook(x, DIST_COLOR, true, 1.4 * s, [6 * s, 4 * s]);
+    x.save(); x.lineJoin = 'round'; x.setLineDash(ld);
+    x.beginPath(); for (const a of areas) a.p.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]));
+    x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = lw + 1.6 * s; x.stroke();
+    x.strokeStyle = DIST_COLOR; x.lineWidth = lw; x.stroke();
+    x.restore();
+  }
+  if (!$('distnnames').checked) return areas;
   // points every few pixels along each outline in view, with the direction into the district and who is across the line
   const step = 24 * s, pairs = new Map();
   areas.forEach((a, ai) => {
@@ -2019,8 +2030,9 @@ function drawDistNames(x, proj, s, W, H, b) {
     }
   }
   x.restore();
-  return [];
+  return areas;
 }
+const DIST_COLOR = '#ffffff';
 const distnLayer = new DataLayer({ pane: 'distn', z: 448, draw: drawDistNames, pick: () => null });
 const jicaPtLayer = new DataLayer({ pane: 'jicapt', z: 447, draw: drawJicaPt, near: nearPt, pick: (e, hits) => { const d = nearPt(e, hits); return d && jicaPtPopup(d); } });
 const jicaLayer = new DataLayer({
@@ -2082,7 +2094,7 @@ for (const k of EXTRA_KEYS) {
   const nm = k + 'names';
   $('ov-' + k).checked = recall('ov-' + k, k === 'haor81'); // 52+29 haors ticked by default (shown once the group is on)
   $('ov-' + k).onchange = async () => { store('ov-' + k, $('ov-' + k).checked); ovVersion++; await setExtra(k); frames.length && showItem(pos); };
-  if (!$(nm)) { if (k === 'distn') setExtra(k); continue; } // 52+29 haors use the haor names tick; district names have none
+  if (!$(nm)) continue; // 52+29 haors use the haor names tick
   $(nm).checked = recall(nm, true);
   $(nm).onchange = () => { store(nm, $(nm).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
   setExtra(k);
@@ -2850,7 +2862,7 @@ function overlayCanvas(g) {
   if (cs) u.cstr = drawCstr(x, proj, s, g.w, g.h, b);
   if (wl) u.wl = drawWl(x, proj, s, g.w, g.h, b);
   if (jp) u.jicapt = drawJicaPt(x, proj, s, g.w, g.h, b);
-  if (dn) drawDistNames(x, proj, s, g.w, g.h, b);
+  if (dn) u.distn = drawDistNames(x, proj, s, g.w, g.h, b);
   if (mk) { drawMarks(x, ll => map.project(ll, g.z).subtract(g.nw), s); u.marks = shownMarks(); }
   c._used = inFrameOnly(u, proj, g.w, g.h);
   ovCache = { key, c };
@@ -3076,7 +3088,7 @@ function inFrameOnly(u, proj, W, H) {
   o.bwdb = pts(u.bwdb); o.wl = pts(u.wl); o.jicapt = pts(u.jicapt);
   o.jica = lines(u.jica); o.jicaemb = lines(u.jicaemb); o.major = lines(u.major); o.roads = lines(u.roads); o.river = lines(u.river);
   for (const k of WORK_ORDER) o[k] = lines(u[k]);
-  o.cstr = pts(u.cstr);
+  o.cstr = pts(u.cstr); o.distn = u.distn;
   o.haor = areas(u.haor); o.haor81 = areas(u.haor81); o.polder = areas(u.polder);  o.marks = u.marks && u.marks.filter(m => m.type === 'pin' ? (q => ptInFrame(q.x, q.y, W, H))(proj(m.pts[0]))
     : m.type === 'path' && partsOf(m).some(part => flatInFrame(part.flatMap(ll => { const q = proj(ll); return [q.x, q.y]; }), W, H))); // arrows are left out
   return o;
@@ -3106,7 +3118,8 @@ function legendItems(u) {
     if (u.haor81.some(h => h.g === 'J')) it.push({ t: 'Haor (JICA 29)', sym: 'area', c: HAOR81_COLOR.J, a: haorA });
   }
   if (has(u.haor)) it.push({ t: 'Haor (Haor Masterplan)', sym: 'area', c: HAOR_COLOR, a: haorA });
-  if (has(u.polder)) it.push({ t: 'Coastal polder', sym: 'area', c: POLDER_COLOR, a: polA });  if (has(u.major)) {
+  if (has(u.polder)) it.push({ t: 'Coastal polder', sym: 'area', c: POLDER_COLOR, a: polA });
+  if (has(u.distn)) it.push({ t: 'District boundary', sym: 'line', c: DIST_COLOR, dash: true });  if (has(u.major)) {
     if (u.major.some(s => s.rv.w !== 'Char')) it.push({ t: 'River', sym: 'line', c: MAJOR_COLOR });
     if (u.major.some(s => s.rv.w === 'Char')) it.push({ t: 'Char (island)', sym: 'line', c: MAJOR_COLOR, dot: true });
   }
