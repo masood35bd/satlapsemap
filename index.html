@@ -2055,24 +2055,31 @@ function drawDistNames(x, proj, s, W, H, b) {
   x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff';
   // where a level name goes beside the line at q, on the side (nx, ny) of district a; null if it doesn't fit there
   const spot = (a, q, nx, ny) => {
-    const tw = x.measureText(a.name).width, off = Math.abs(nx) * tw / 2 + Math.abs(ny) * fs / 2 + 14 * s, cx = q.x + nx * off, cy = q.y + ny * off;
+    const tw = x.measureText(a.name).width, off = Math.abs(nx) * tw / 2 + Math.abs(ny) * fs / 2 + 32 * s, cx = q.x + nx * off, cy = q.y + ny * off; // well clear of the line
     const bx = [cx - tw / 2, cy - fs / 2, cx + tw / 2, cy + fs / 2];
     if (bx[0] < R[0] || bx[1] < R[1] || bx[2] > R[0] + R[2] || bx[3] > R[1] + R[3] || !inside(a, cx, cy)) return null;
     if (boxes.some(o => bx[0] < o[2] + 16 * s && bx[2] > o[0] - 16 * s && bx[1] < o[3] + 8 * s && bx[3] > o[1] - 8 * s)) return null;
     return { name: a.name, cx, cy, bx };
   };
-  const list = [...pairs.values()].sort((p, q) => q.length - p.length); // long boundaries first
-  for (const pts of list) {
-    const mid = (pts.length - 1) / 2, order = pts.map((q, i) => i).sort((i, j) => Math.abs(i - mid) - Math.abs(j - mid)), used = [];
+  // each district named once in the frame: first as facing pairs across a boundary (long boundaries first, near the
+  // middle of the shared stretch), then any district still unnamed beside one of its own boundaries
+  const list = [...pairs.values()].sort((p, q) => q.length - p.length), named = new Set();
+  const put = t => { boxes.push(t.bx); named.add(t.name); x.strokeText(t.name, t.cx, t.cy); x.fillText(t.name, t.cx, t.cy); };
+  for (const pass of [2, 1]) for (const pts of list) {
+    const mid = (pts.length - 1) / 2, order = pts.map((q, i) => i).sort((i, j) => Math.abs(i - mid) - Math.abs(j - mid));
     for (const i of order) {
-      if (used.length >= 3) break;
-      const q = pts[i];
-      if (used.some(u => Math.hypot(u.x - q.x, u.y - q.y) < 600 * s)) continue;
-      const one = spot(areas[q.a], q, q.nx, q.ny); if (!one) continue;
-      let two = null;
-      if (q.b >= 0) { boxes.push(one.bx); two = spot(areas[q.b], q, -q.nx, -q.ny); boxes.pop(); if (!two) continue; } // both sides or neither
-      for (const t of two ? [one, two] : [one]) { boxes.push(t.bx); x.strokeText(t.name, t.cx, t.cy); x.fillText(t.name, t.cx, t.cy); }
-      used.push(q);
+      const q = pts[i], A = areas[q.a], B = q.b >= 0 ? areas[q.b] : null;
+      const needA = !named.has(A.name), needB = !!B && !named.has(B.name);
+      if (pass === 2 ? !(needA && (needB || !B)) : !(needA || needB)) break; // pass 2: pairs (or a border district); pass 1: the rest
+      const one = needA ? spot(A, q, q.nx, q.ny) : null;
+      if (pass === 2) {
+        if (!one) continue;
+        if (B) { boxes.push(one.bx); const two = spot(B, q, -q.nx, -q.ny); boxes.pop(); if (!two) continue; put(one); put(two); } else put(one);
+        break;
+      }
+      const two = needB ? spot(B, q, -q.nx, -q.ny) : null;
+      if (one) put(one); else if (two) put(two);
+      if (!(needA && !named.has(A.name)) && !(needB && !named.has(B.name))) break;
     }
   }
   x.restore();
