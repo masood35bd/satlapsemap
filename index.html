@@ -2033,7 +2033,7 @@ function drawDistNames(x, proj, s, W, H, b) {
   if (!$('distnnames').checked) return line ? areas : [];
   // each district named once, near the middle of the part of it inside the frame: the spot farthest from both
   // its boundary and the frame edge (several pieces of one district: the biggest piece in view)
-  const fs = Math.round(12 * s), boxes = [], segD = (px, py, p) => {
+  const segD = (px, py, p) => {
     let m = Infinity;
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
       const ax = p[j][0], ay = p[j][1], dx = p[i][0] - ax, dy = p[i][1] - ay, l = dx * dx + dy * dy;
