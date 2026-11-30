@@ -556,8 +556,11 @@ async function openSavesMap() {
   $('savesmap').showModal();
   if (!smMap) {
     smMap = L.map('smmap', { zoomSnap: 0.25 }).setView([23.7, 90.3], 7);
-    L.tileLayer(ESRI_LIVE, { maxZoom: 19, attribution: ESRI_ATTR }).addTo(smMap);
-    L.tileLayer(REF_URL, { maxZoom: 19 }).addTo(smMap);
+    const sat = L.layerGroup([L.tileLayer(ESRI_LIVE, { maxZoom: 19, attribution: ESRI_ATTR }), L.tileLayer(REF_URL, { maxZoom: 19 })]);
+    const osm = L.tileLayer(OSM_URL, { maxZoom: 19, attribution: '© OpenStreetMap contributors' });
+    (recall('smBase', 'sat') === 'osm' ? osm : sat).addTo(smMap);
+    L.control.layers({ Satellite: sat, 'Map (OpenStreetMap)': osm }, null, { collapsed: false }).addTo(smMap); // both backgrounds, one at a time
+    smMap.on('baselayerchange', e => store('smBase', e.layer === osm ? 'osm' : 'sat'));
   }
   setTimeout(() => smMap.invalidateSize(), 50);
   if (smMap._dots) return;
