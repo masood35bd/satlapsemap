@@ -47,7 +47,15 @@
   h1.brand #aboutbtn { margin:0; width:auto; padding:3px 10px; font-size:12px; font-weight:600; background:transparent; color:var(--acc); border:1px solid var(--line); border-radius:12px; }
   h1.brand #aboutbtn:hover { border-color:var(--acc); }
   #about { max-width:min(460px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:20px 22px 16px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.55; }
-  #about::backdrop { background:rgba(0,0,0,.6); }
+  #about::backdrop, #savesmap::backdrop { background:rgba(0,0,0,.6); }
+  /* map of where maps were saved (opened from "N maps saved") */
+  #savesmap { width:min(760px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:16px 18px 12px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; }
+  #savesmap h2 { margin:0 0 8px; font-size:16px; text-transform:none; letter-spacing:0; color:var(--text); }
+  #smmap { height:min(520px, 62vh); border-radius:6px; border:1px solid var(--line); }
+  #smnote { margin:8px 0 0; color:var(--muted); font-size:12px; }
+  #savesmap form { text-align:right; margin:6px 0 0; }
+  #savesmap form button { width:auto; margin:0; padding:6px 18px; }
+  #totsaves a { color:inherit; text-decoration:underline dotted; }
   #about h2 { margin:0 0 8px; font-size:17px; display:flex; align-items:center; gap:8px; }
   #about h2 img { width:26px; height:26px; border-radius:6px; }
   #about p { margin:0 0 10px; }
@@ -281,6 +289,12 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <button id="acctoff" type="button" class="sec" hidden>Sign out</button>
       <button id="acctclose" type="button" class="sec">Close</button>
     </div>
+  </dialog>
+  <dialog id="savesmap" aria-labelledby="savesmaphd">
+    <h2 id="savesmaphd">Where maps were saved</h2>
+    <div id="smmap"></div>
+    <p id="smnote" class="small"></p>
+    <form method="dialog"><button>Close</button></form>
   </dialog>
   <dialog id="about" aria-labelledby="abouthd">
     <h2 id="abouthd"><img src="sat-image-bd-icon-192x192.png" alt="">About SatLapseMap</h2>
@@ -534,13 +548,45 @@ function logSave(format, info = {}) {
     fetch(STATS_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(data), keepalive: true }).catch(() => {});
   } catch (e) { /* counting must never break saving */ }
 }
+// map of where maps were saved: one dot per save, at the saved map's centre (about 1 km), coloured by file type
+const SAVE_COLORS = { JPG: '#ffd54f', 'Frame JPG': '#ffab40', GIF: '#69f0ae', MP4: '#40c4ff', AVI: '#ea80fc' };
+let smMap = null;
+async function openSavesMap() {
+  $('savesmap').showModal();
+  if (!smMap) {
+    smMap = L.map('smmap', { zoomSnap: 0.25 }).setView([23.7, 90.3], 7);
+    L.tileLayer(ESRI_LIVE, { maxZoom: 19, attribution: ESRI_ATTR }).addTo(smMap);
+    L.tileLayer(REF_URL, { maxZoom: 19 }).addTo(smMap);
+  }
+  setTimeout(() => smMap.invalidateSize(), 50);
+  if (smMap._dots) return;
+  $('smnote').textContent = 'Loading…';
+  try {
+    const d = await fetch(STATS_URL + '?points=1').then(r => r.json());
+    if (!Array.isArray(d.pts)) throw new Error('no points');
+    smMap._dots = L.layerGroup().addTo(smMap);
+    const n = {};
+    for (const [lat, lng, fmt, day] of d.pts) {
+      n[fmt] = (n[fmt] || 0) + 1;
+      L.circleMarker([lat, lng], { radius: 5, weight: 1, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
+        .bindTooltip(`${fmt}${day ? ' · ' + day : ''}`).addTo(smMap._dots);
+    }
+    if (d.pts.length) smMap.fitBounds(L.latLngBounds(d.pts.map(p => [p[0], p[1]])).pad(0.1), { maxZoom: 9 });
+    $('smnote').innerHTML = `${d.pts.length.toLocaleString()} saves · ` + Object.entries(n).map(([f, c]) => `<span style="color:${SAVE_COLORS[f] || '#fff'}">●</span> ${f} ${c}`).join(' · ') +
+      '<br>Each dot is the centre of a saved map or video, rounded to about 1 km.';
+  } catch (e) { $('smnote').textContent = 'The save locations could not be loaded.'; }
+}
+$('savesmap').addEventListener('click', e => { if (e.target === $('savesmap')) $('savesmap').close(); });
 // total saves (read from the same Google Sheet web app), shown under the visitor counter
 (function showTotalSaves() {
   const el = $('totsaves'); if (!el) return;
   if (!STATS_URL || location.protocol === 'data:' || location.protocol === 'file:') { el.style.display = 'none'; return; }
   fetch(STATS_URL).then(r => r.json()).then(d => {
     const apps = Math.max(+d.installs || 0, +d.appUsers || 0); // installed copies seen (installs, or opened since)
-    el.textContent = (+d.total || 0).toLocaleString() + ' maps saved' + ('appUsers' in d ? ' | ' + apps.toLocaleString() + ' installed' : '');
+    // "N maps saved" opens a map of where they were saved
+    const a = Object.assign(document.createElement('a'), { href: '#', textContent: (+d.total || 0).toLocaleString() + ' maps saved', title: 'Show where maps were saved' });
+    a.onclick = e => { e.preventDefault(); openSavesMap(); };
+    el.textContent = ''; el.append(a, 'appUsers' in d ? ' | ' + apps.toLocaleString() + ' installed' : '');
   })
     .catch(() => { el.style.display = 'none'; });
 })();
