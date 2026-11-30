@@ -53,9 +53,9 @@
   #savesmap h2 { margin:0 0 8px; font-size:16px; text-transform:none; letter-spacing:0; color:var(--text); }
   #smmap { height:min(520px, 62vh); border-radius:6px; border:1px solid var(--line); }
   #smmap { position:relative; }
-  #savesmap .smhead { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
-  #savesmap .smhead h2 { margin:0; }
-  #smfilter { position:static; }
+  #savesmap .smctrl { display:flex; gap:16px; flex-wrap:wrap; margin-top:8px; }
+  #savesmap .smctrl label { display:flex; align-items:center; gap:6px; margin:0; color:var(--muted); font-size:12px; }
+  #savesmap .smctrl select { width:auto; padding:4px 6px; margin:0; }
   .smbase { position:absolute; top:10px; right:10px; z-index:1000; display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   .smbase button { width:auto; margin:0; border-radius:0; padding:6px 12px; font:600 14px/1.4 system-ui,Segoe UI,Roboto,sans-serif; }
   .smbase button + button { border-left:1px solid #178a6f; }
@@ -300,9 +300,12 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     </div>
   </dialog>
   <dialog id="savesmap" aria-labelledby="savesmaphd">
-    <div class="smhead"><h2 id="savesmaphd">Where maps were saved</h2>
-      <div id="smfilter" class="smbase"><button type="button" data-r="today">Today</button><button type="button" data-r="week">Last week</button><button type="button" data-r="month">Last month</button><button type="button" data-r="all" class="on">All time</button></div></div>
+    <h2 id="savesmaphd">Where maps were saved</h2>
     <div id="smmap"></div>
+    <div class="smctrl">
+      <label>Saved <select id="smrange"><option value="today">Today</option><option value="week">Last week</option><option value="month">Last month</option><option value="all">All time</option></select></label>
+      <label>Type <select id="smtype"><option value="all">All types</option><option>JPG</option><option>Frame JPG</option><option>GIF</option><option>MP4</option><option>AVI</option></select></label>
+    </div>
     <p id="smnote" class="small"></p>
     <form method="dialog"><button>Close</button></form>
   </dialog>
@@ -566,7 +569,7 @@ async function openSavesMap() {
   if (!smMap) {
     smMap = L.map('smmap', { zoomSnap: 0.25 }).setView([23.7, 90.3], 7);
     const sat = L.layerGroup([L.tileLayer(ESRI_LIVE, { maxZoom: 19, attribution: ESRI_ATTR }), L.tileLayer(REF_URL, { maxZoom: 19 })]);
-    const osm = L.tileLayer(OSM_URL, { maxZoom: 19, attribution: '© OpenStreetMap contributors' });
+    const osm = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap contributors © CARTO' }); // light, few names (more as you zoom in)
     // Satellite / Map buttons, styled like the main map's
     const bar = L.DomUtil.create('div', 'smbase'), btn = {};
     const pick = m => {
@@ -576,14 +579,14 @@ async function openSavesMap() {
     };
     for (const [m, t] of [['sat', 'Satellite'], ['osm', 'Map']]) {
       btn[m] = L.DomUtil.create('button', '', bar); btn[m].type = 'button'; btn[m].textContent = t;
-      btn[m].title = m === 'osm' ? 'OpenStreetMap' : 'Esri World Imagery'; btn[m].onclick = () => pick(m);
+      btn[m].title = m === 'osm' ? 'OpenStreetMap (CARTO light)' : 'Esri World Imagery'; btn[m].onclick = () => pick(m);
     }
     L.DomEvent.disableClickPropagation(bar);
     $('smmap').appendChild(bar);
     pick(recall('smBase', 'sat'));
   }
   setTimeout(() => smMap.invalidateSize(), 50);
-  smRange('all'); // every opening starts at All time
+  $('smrange').value = 'all'; $('smtype').value = 'all'; smRange(); // every opening starts at All time, all types
   if (smMap._pts) return;
   $('smnote').textContent = 'Loading…';
   try {
@@ -594,19 +597,18 @@ async function openSavesMap() {
     smDraw();
   } catch (e) { $('smnote').textContent = 'The save locations could not be loaded.'; }
 }
-// date filter: Today / Last week / Last month / All time (dates are Bangladesh dates, as written in the Sheet)
+// filters: when (Today / Last week / Last month / All time, by Bangladesh date as written in the Sheet) and file type
 const SM_DAYS = { today: 1, week: 7, month: 30, all: 0 };
 let smSince = '';
-function smRange(r) {
-  document.querySelectorAll('#smfilter button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
-  const n = SM_DAYS[r];
+function smRange() {
+  const n = SM_DAYS[$('smrange').value];
   smSince = n ? new Date(Date.now() + 6 * 3600e3 - (n - 1) * 864e5).toISOString().slice(0, 10) : ''; // today in Dhaka (UTC+6), counting back
   smDraw();
 }
 function smDraw() {
   if (!smMap || !smMap._pts) return;
   smMap._dots.clearLayers();
-  const n = {}, pts = smMap._pts.filter(p => !smSince || (p[3] && p[3] >= smSince));
+  const ty = $('smtype').value, n = {}, pts = smMap._pts.filter(p => (!smSince || (p[3] && p[3] >= smSince)) && (ty === 'all' || p[2] === ty));
   for (const [lat, lng, fmt, day] of pts) {
     n[fmt] = (n[fmt] || 0) + 1;
     L.circleMarker([lat, lng], { radius: 3, weight: 0.8, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
@@ -615,7 +617,7 @@ function smDraw() {
   $('smnote').innerHTML = `${pts.length.toLocaleString()} saves · ` + Object.entries(n).map(([f, c]) => `<span style="color:${SAVE_COLORS[f] || '#fff'}">●</span> ${f} ${c}`).join(' · ') +
     '<br>Each dot is the centre of a saved map or video, rounded to about 1 km.';
 }
-document.querySelectorAll('#smfilter button').forEach(b => b.onclick = () => smRange(b.dataset.r));
+$('smrange').onchange = smRange; $('smtype').onchange = smDraw;
 $('savesmap').addEventListener('click', e => { if (e.target === $('savesmap')) $('savesmap').close(); });
 // total saves (read from the same Google Sheet web app), shown under the visitor counter
 (function showTotalSaves() {
