@@ -55,7 +55,8 @@
   #smnote { margin:8px 0 0; color:var(--muted); font-size:12px; }
   #savesmap form { text-align:right; margin:6px 0 0; }
   #savesmap form button { width:auto; margin:0; padding:6px 18px; }
-  #totsaves a { color:inherit; text-decoration:underline dotted; }
+  #totsaves a { color:inherit; text-decoration:none; cursor:text; } /* plain text for visitors */
+  #totsaves.own a { text-decoration:underline dotted; cursor:pointer; } /* a link for the signed-in owner */
   #about h2 { margin:0 0 8px; font-size:17px; display:flex; align-items:center; gap:8px; }
   #about h2 img { width:26px; height:26px; border-radius:6px; }
   #about p { margin:0 0 10px; }
@@ -584,8 +585,8 @@ $('savesmap').addEventListener('click', e => { if (e.target === $('savesmap')) $
   fetch(STATS_URL).then(r => r.json()).then(d => {
     const apps = Math.max(+d.installs || 0, +d.appUsers || 0); // installed copies seen (installs, or opened since)
     // "N maps saved" opens a map of where they were saved
-    const a = Object.assign(document.createElement('a'), { href: '#', textContent: (+d.total || 0).toLocaleString() + ' maps saved', title: 'Show where maps were saved' });
-    a.onclick = e => { e.preventDefault(); openSavesMap(); };
+    const a = Object.assign(document.createElement('a'), { href: '#', textContent: (+d.total || 0).toLocaleString() + ' maps saved' });
+    a.onclick = e => { e.preventDefault(); if (isOwner) openSavesMap(); }; // a link only for the site's owner (signed in)
     el.textContent = ''; el.append(a, 'appUsers' in d ? ' | ' + apps.toLocaleString() + ' installed' : '');
   })
     .catch(() => { el.style.display = 'none'; });
@@ -609,7 +610,21 @@ $('about').addEventListener('click', e => { if (e.target === $('about')) $('abou
 
 // ---- optional sign-in: the account window, and syncing this browser's settings (stl.* keys) with the Realtime Database at users/{uid}
 function cloudStatus(t) { $('acctstat').textContent = t || ''; }
+// the site owner, recognised by a fingerprint (SHA-256) of the signed-in Google email; the address itself is not in this page
+const OWNER_SHA = '4d1f8db3a0e93f2f25e18b2593f34d80494b407ffd66e4a4ce5dfac758b47926';
+let isOwner = false;
+async function ownerCheck() {
+  const em = cloud.user && cloud.user.email ? cloud.user.email.trim().toLowerCase() : '';
+  let ok = false;
+  if (em && crypto.subtle) {
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(em));
+    ok = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === OWNER_SHA;
+  }
+  isOwner = ok; $('totsaves').classList.toggle('own', ok);
+  if (!ok && $('savesmap').open) $('savesmap').close();
+}
 function cloudShow() { // fill the button and window for signed in / signed out
+  ownerCheck();
   const u = cloud.user;
   $('signbtn').textContent = u ? (u.displayName || u.email || 'Account').split(' ')[0] : 'Sign in';
   $('acctname').textContent = u ? u.displayName || 'Signed in' : 'Sign in (optional)';
