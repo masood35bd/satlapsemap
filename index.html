@@ -53,6 +53,9 @@
   #savesmap h2 { margin:0 0 8px; font-size:16px; text-transform:none; letter-spacing:0; color:var(--text); }
   #smmap { height:min(520px, 62vh); border-radius:6px; border:1px solid var(--line); }
   #smmap { position:relative; }
+  #savesmap .smhead { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  #savesmap .smhead h2 { margin:0; }
+  #smfilter { position:static; }
   .smbase { position:absolute; top:10px; right:10px; z-index:1000; display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   .smbase button { width:auto; margin:0; border-radius:0; padding:6px 12px; font:600 14px/1.4 system-ui,Segoe UI,Roboto,sans-serif; }
   .smbase button + button { border-left:1px solid #178a6f; }
@@ -297,7 +300,8 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     </div>
   </dialog>
   <dialog id="savesmap" aria-labelledby="savesmaphd">
-    <h2 id="savesmaphd">Where maps were saved</h2>
+    <div class="smhead"><h2 id="savesmaphd">Where maps were saved</h2>
+      <div id="smfilter" class="smbase"><button type="button" data-r="today">Today</button><button type="button" data-r="week">Last week</button><button type="button" data-r="month">Last month</button><button type="button" data-r="all" class="on">All time</button></div></div>
     <div id="smmap"></div>
     <p id="smnote" class="small"></p>
     <form method="dialog"><button>Close</button></form>
@@ -579,23 +583,39 @@ async function openSavesMap() {
     pick(recall('smBase', 'sat'));
   }
   setTimeout(() => smMap.invalidateSize(), 50);
-  if (smMap._dots) return;
+  smRange('all'); // every opening starts at All time
+  if (smMap._pts) return;
   $('smnote').textContent = 'Loading…';
   try {
     const d = await fetch(STATS_URL + '?points=1').then(r => r.json());
     if (!Array.isArray(d.pts)) throw new Error('no points');
-    smMap._dots = L.layerGroup().addTo(smMap);
-    const n = {};
-    for (const [lat, lng, fmt, day] of d.pts) {
-      n[fmt] = (n[fmt] || 0) + 1;
-      L.circleMarker([lat, lng], { radius: 3, weight: 0.8, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
-        .bindTooltip(`${fmt}${day ? ' · ' + day : ''}`).addTo(smMap._dots);
-    }
+    smMap._pts = d.pts; smMap._dots = L.layerGroup().addTo(smMap);
     if (d.pts.length) smMap.fitBounds(L.latLngBounds(d.pts.map(p => [p[0], p[1]])).pad(0.1), { maxZoom: 9 });
-    $('smnote').innerHTML = `${d.pts.length.toLocaleString()} saves · ` + Object.entries(n).map(([f, c]) => `<span style="color:${SAVE_COLORS[f] || '#fff'}">●</span> ${f} ${c}`).join(' · ') +
-      '<br>Each dot is the centre of a saved map or video, rounded to about 1 km.';
+    smDraw();
   } catch (e) { $('smnote').textContent = 'The save locations could not be loaded.'; }
 }
+// date filter: Today / Last week / Last month / All time (dates are Bangladesh dates, as written in the Sheet)
+const SM_DAYS = { today: 1, week: 7, month: 30, all: 0 };
+let smSince = '';
+function smRange(r) {
+  document.querySelectorAll('#smfilter button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
+  const n = SM_DAYS[r];
+  smSince = n ? new Date(Date.now() + 6 * 3600e3 - (n - 1) * 864e5).toISOString().slice(0, 10) : ''; // today in Dhaka (UTC+6), counting back
+  smDraw();
+}
+function smDraw() {
+  if (!smMap || !smMap._pts) return;
+  smMap._dots.clearLayers();
+  const n = {}, pts = smMap._pts.filter(p => !smSince || (p[3] && p[3] >= smSince));
+  for (const [lat, lng, fmt, day] of pts) {
+    n[fmt] = (n[fmt] || 0) + 1;
+    L.circleMarker([lat, lng], { radius: 3, weight: 0.8, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
+      .bindTooltip(`${fmt}${day ? ' · ' + day : ''}`).addTo(smMap._dots);
+  }
+  $('smnote').innerHTML = `${pts.length.toLocaleString()} saves · ` + Object.entries(n).map(([f, c]) => `<span style="color:${SAVE_COLORS[f] || '#fff'}">●</span> ${f} ${c}`).join(' · ') +
+    '<br>Each dot is the centre of a saved map or video, rounded to about 1 km.';
+}
+document.querySelectorAll('#smfilter button').forEach(b => b.onclick = () => smRange(b.dataset.r));
 $('savesmap').addEventListener('click', e => { if (e.target === $('savesmap')) $('savesmap').close(); });
 // total saves (read from the same Google Sheet web app), shown under the visitor counter
 (function showTotalSaves() {
