@@ -93,7 +93,12 @@
   #basemap button + button { border-left:1px solid #178a6f; }
   #lblbox { position:absolute; top:50px; right:10px; z-index:900; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:5px 10px; font-size:12px; }
   #lblbox summary { cursor:pointer; font-weight:600; }
-  #lblbox[open] { width:170px; padding-bottom:8px; }
+  #lblbox[open] { width:250px; padding-bottom:8px; }
+  #lblbox .lblhd { margin:10px 0 2px; font-weight:600; color:var(--muted); }
+  #lblbox .bndrow { display:flex; align-items:center; gap:5px; margin-top:5px; }
+  #lblbox .bndrow label.chk { flex:1; margin:0; }
+  #lblbox .bndrow select { padding:1px 2px; font-size:11px; }
+  #lblbox .bndrow input[type=color] { width:26px; height:20px; }
   #lblbox label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 0; color:var(--text); }
   #lblbox label.chk { justify-content:flex-start; }
   #lblbox select { width:auto; padding:2px 4px; margin:0; }
@@ -473,11 +478,13 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <button data-m="sat">Satellite</button><button data-m="hyb">Hybrid</button><button data-m="map">Map</button>
     </div>
     <details id="lblbox" hidden>
-      <summary title="Change the names on the Map view">Map labels</summary>
+      <summary title="Change the names and boundary lines on the Map view">Map style</summary>
       <label class="chk"><input type="checkbox" id="lblshow"> Show labels</label>
       <label>Size <select id="lblsize"><option value="0.75">Small</option><option value="1">Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="2">Largest</option></select></label>
       <label>Text colour <input type="color" id="lblcolor"></label>
       <label>Outline colour <input type="color" id="lblhalo"></label>
+      <div class="lblhd">Boundaries</div>
+      <div id="lblbnd"></div>
       <button id="lblreset" type="button" class="sec">Reset</button>
     </details>
     <div id="badge">Imagery: Esri World Imagery</div>
@@ -728,7 +735,12 @@ let basemap = 'sat';
 // The OpenStreetMap picture tiles stay as a fallback when the vector map can't load (old browser, no WebGL).
 const VEC_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const VEC_ATTR = '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors';
-let lbl = Object.assign({ hide: false, size: 1, color: '', halo: '' }, recall('vecLabels', {}));
+// boundaries on the Map view, by OpenStreetMap admin level in Bangladesh: division 4, district 5, upazila 6
+const BND_LEVELS = [['div', 4, 'Division'], ['dist', 5, 'District'], ['upz', 6, 'Upazila']];
+const VEC_DASH = { dash: [4, 3], long: [8, 3], dot: [0.6, 2], dashdot: [4, 2, 0.6, 2] }; // in line widths
+const lblDefault = () => ({ hide: false, size: 1, color: '', halo: '', bnd: Object.fromEntries(BND_LEVELS.map(([k]) => [k, { show: true, color: '', w: 1, d: '' }])) });
+let lbl = Object.assign(lblDefault(), recall('vecLabels', {}));
+lbl.bnd = Object.assign(lblDefault().bnd, lbl.bnd);
 let vecLayer = null, vecBase = null, vecReady = null, vecFailed = false;
 function vecLoad() { // MapLibre is fetched only when the Map view is used
   return vecReady || (vecReady = (async () => {
@@ -758,6 +770,22 @@ function vecStyled() { // the map style with the label choices applied
     if (lbl.size !== 1) l.layout['text-size'] = scaleSize(l.layout['text-size'], lbl.size);
     l.paint['text-color'] = lbl.color || '#000000'; // black unless another colour was picked
     if (lbl.halo) { l.paint['text-halo-color'] = lbl.halo; l.paint['text-halo-width'] = l.paint['text-halo-width'] || 1.2; }
+  }
+  // one boundary layer per level, so each can be styled; '' keeps the map's own grey dotted line
+  const bi = st.layers.findIndex(l => l.id === 'boundary_3');
+  if (bi >= 0) {
+    const base = st.layers[bi], lvl = n => ['all', ['==', ['get', 'admin_level'], n], ['!=', ['get', 'maritime'], 1], ['!=', ['get', 'disputed'], 1], ['!', ['has', 'claimed_by']]];
+    const add = BND_LEVELS.map(([k, n]) => {
+      const o = lbl.bnd[k], l = JSON.parse(JSON.stringify(base));
+      l.id = 'bnd_' + k; l.filter = lvl(n); l.paint = l.paint || {};
+      if (!o.show) l.layout = Object.assign({}, l.layout, { visibility: 'none' });
+      if (o.color) l.paint['line-color'] = o.color;
+      if (o.w !== 1) l.paint['line-width'] = scaleSize(l.paint['line-width'], o.w);
+      if (o.d === 'solid') delete l.paint['line-dasharray']; else if (o.d) l.paint['line-dasharray'] = VEC_DASH[o.d];
+      return l;
+    });
+    base.filter = lvl(3); // any other level keeps the original look
+    st.layers.splice(bi + 1, 0, ...add);
   }
   return st;
 }
@@ -793,6 +821,11 @@ function lblChanged() {
   if (vecLayer && vecBase && vecLayer.getMaplibreMap()) vecLayer.getMaplibreMap().setStyle(vecStyled());
 }
 function lblSync() {
+  for (const [k] of BND_LEVELS) {
+    const o = lbl.bnd[k], r = document.querySelector(`#lblbnd [data-k="${k}"]`); if (!r) continue;
+    r.querySelector('input[type=checkbox]').checked = o.show; r.querySelector('input[type=color]').value = o.color || '#b3b3b3';
+    r.querySelector('.bw').value = String(o.w); r.querySelector('.bt').value = o.d;
+  }
 
   for (const p of ['', 'mp-']) { // the box on the map, and its copy in the save preview
     if (!$(p + 'lblshow')) continue;
@@ -817,7 +850,19 @@ $('lblshow').onchange = () => { lbl.hide = !$('lblshow').checked; lblChanged(); 
 $('lblsize').onchange = () => { lbl.size = +$('lblsize').value; lblChanged(); };
 $('lblcolor').onchange = () => { lbl.color = $('lblcolor').value; lblChanged(); };
 $('lblhalo').onchange = () => { lbl.halo = $('lblhalo').value; lblChanged(); };
-$('lblreset').onclick = () => { lbl = { hide: false, size: 1, color: '', halo: '' }; lblSync(); lblChanged(); };
+$('lblreset').onclick = () => { lbl = lblDefault(); lblSync(); lblChanged(); };
+// one row per boundary level: show, colour, width, line type
+$('lblbnd').innerHTML = BND_LEVELS.map(([k, , t]) => `<div class="bndrow" data-k="${k}"><label class="chk"><input type="checkbox"> ${t}</label>` +
+  `<input type="color" title="${t} boundary colour"><select class="bw" title="Width"><option value="0.5">0.5×</option><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select>` +
+  `<select class="bt" title="Line type"><option value="">Dotted</option><option value="solid">Solid</option><option value="dash">Dash</option><option value="long">Long</option><option value="dashdot">Dash-dot</option></select></div>`).join('');
+for (const [k] of BND_LEVELS) {
+  const r = document.querySelector(`#lblbnd [data-k="${k}"]`), o = () => lbl.bnd[k];
+  r.querySelector('input[type=checkbox]').onchange = e => { o().show = e.target.checked; lblChanged(); };
+  r.querySelector('input[type=color]').onchange = e => { o().color = e.target.value; lblChanged(); };
+  r.querySelector('.bw').onchange = e => { o().w = +e.target.value; lblChanged(); };
+  r.querySelector('.bt').onchange = e => { o().d = e.target.value; lblChanged(); };
+}
+lblSync();
 
 // ================= export frame (4:3, 16:9, A4 portrait) =================
 let box = { x: 0, y: 0, w: 400, h: 300 };
