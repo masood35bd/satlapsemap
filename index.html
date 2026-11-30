@@ -52,6 +52,11 @@
   #savesmap { width:min(760px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:16px 18px 12px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; }
   #savesmap h2 { margin:0 0 8px; font-size:16px; text-transform:none; letter-spacing:0; color:var(--text); }
   #smmap { height:min(520px, 62vh); border-radius:6px; border:1px solid var(--line); }
+  #smmap { position:relative; }
+  .smbase { position:absolute; top:10px; right:10px; z-index:1000; display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .smbase button { width:auto; margin:0; border-radius:0; padding:6px 12px; }
+  .smbase button + button { border-left:1px solid #178a6f; }
+  .smbase button.on { background:#178a6f !important; color:#fff !important; box-shadow:inset 0 0 0 2px #fff; }
   #smnote { margin:8px 0 0; color:var(--muted); font-size:12px; }
   #savesmap form { text-align:right; margin:6px 0 0; }
   #savesmap form button { width:auto; margin:0; padding:6px 18px; }
@@ -558,9 +563,20 @@ async function openSavesMap() {
     smMap = L.map('smmap', { zoomSnap: 0.25 }).setView([23.7, 90.3], 7);
     const sat = L.layerGroup([L.tileLayer(ESRI_LIVE, { maxZoom: 19, attribution: ESRI_ATTR }), L.tileLayer(REF_URL, { maxZoom: 19 })]);
     const osm = L.tileLayer(OSM_URL, { maxZoom: 19, attribution: '© OpenStreetMap contributors' });
-    (recall('smBase', 'sat') === 'osm' ? osm : sat).addTo(smMap);
-    L.control.layers({ Satellite: sat, 'Map (OpenStreetMap)': osm }, null, { collapsed: false }).addTo(smMap); // both backgrounds, one at a time
-    smMap.on('baselayerchange', e => store('smBase', e.layer === osm ? 'osm' : 'sat'));
+    // Satellite / Map buttons, styled like the main map's
+    const bar = L.DomUtil.create('div', 'smbase'), btn = {};
+    const pick = m => {
+      smMap.removeLayer(sat); smMap.removeLayer(osm); (m === 'osm' ? osm : sat).addTo(smMap); // tiles sit under the dots
+      for (const k in btn) btn[k].classList.toggle('on', k === m);
+      store('smBase', m);
+    };
+    for (const [m, t] of [['sat', 'Satellite'], ['osm', 'Map']]) {
+      btn[m] = L.DomUtil.create('button', '', bar); btn[m].type = 'button'; btn[m].textContent = t;
+      btn[m].title = m === 'osm' ? 'OpenStreetMap' : 'Esri World Imagery'; btn[m].onclick = () => pick(m);
+    }
+    L.DomEvent.disableClickPropagation(bar);
+    $('smmap').appendChild(bar);
+    pick(recall('smBase', 'sat'));
   }
   setTimeout(() => smMap.invalidateSize(), 50);
   if (smMap._dots) return;
@@ -572,7 +588,7 @@ async function openSavesMap() {
     const n = {};
     for (const [lat, lng, fmt, day] of d.pts) {
       n[fmt] = (n[fmt] || 0) + 1;
-      L.circleMarker([lat, lng], { radius: 5, weight: 1, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
+      L.circleMarker([lat, lng], { radius: 3, weight: 0.8, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
         .bindTooltip(`${fmt}${day ? ' · ' + day : ''}`).addTo(smMap._dots);
     }
     if (d.pts.length) smMap.fitBounds(L.latLngBounds(d.pts.map(p => [p[0], p[1]])).pad(0.1), { maxZoom: 9 });
