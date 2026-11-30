@@ -95,10 +95,11 @@
   #lblbox summary { cursor:pointer; font-weight:600; }
   #lblbox[open] { width:250px; padding-bottom:8px; }
   #lblbox .lblhd { margin:10px 0 2px; font-weight:600; color:var(--muted); }
-  #lblbox .bndrow { display:flex; align-items:center; gap:5px; margin-top:5px; }
-  #lblbox .bndrow label.chk { flex:1; margin:0; }
-  #lblbox .bndrow select { padding:1px 2px; font-size:11px; }
-  #lblbox .bndrow input[type=color] { width:26px; height:20px; }
+  .bndrow { display:flex; align-items:center; gap:5px; margin-top:5px; }
+  #lblbox .bndrow label.chk, #mpside .bndrow label { flex:1; margin:0; }
+  .bndrow select { width:auto; padding:1px 2px; margin:0; font-size:11px; }
+  .bndrow input[type=color] { width:26px; height:20px; padding:0; margin:0; }
+  .bndrow input[type=checkbox] { width:auto; margin:0; }
   #lblbox label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 0; color:var(--text); }
   #lblbox label.chk { justify-content:flex-start; }
   #lblbox select { width:auto; padding:2px 4px; margin:0; }
@@ -368,8 +369,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
-    <div class="lrow"><label class="main" data-tip="District boundaries (white dashed line); each district's name near its middle"><input type="checkbox" id="ov-distn"><span class="sw" style="background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 8px);height:2px"></span>District boundaries</label>
-      <span class="opts"><label data-tip="Show names"><input type="checkbox" id="distnnames" checked>N</label><label data-tip="Show the boundary line. Untick to show only the names, e.g. beside the district lines of the Map view (Map style)"><input type="checkbox" id="distnline" checked>L</label></span></div>
+    <label class="main" data-tip="Each district's name, near the middle of its part inside the frame"><input type="checkbox" id="ov-distn"><span class="sw" style="width:14px;height:auto;background:none;font-size:12px;line-height:1;text-align:center">Aa</span>District names</label>
     <label class="main"><input type="checkbox" id="ov-marks" checked><span class="dot" style="background:#ffeb3b"></span>My placemarks &amp; paths</label>
   </div>
   <div id="ovst"></div>
@@ -484,7 +484,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <label>Text colour <input type="color" id="lblcolor"></label>
       <label>Outline colour <input type="color" id="lblhalo"></label>
       <div class="lblhd">Boundaries</div>
-      <div id="lblbnd"></div>
+      <div id="lblbnd" class="bndrows"></div>
       <button id="lblreset" type="button" class="sec">Reset</button>
     </details>
     <div id="badge">Imagery: Esri World Imagery</div>
@@ -822,9 +822,11 @@ function lblChanged() {
 }
 function lblSync() {
   for (const [k] of BND_LEVELS) {
-    const o = lbl.bnd[k], r = document.querySelector(`#lblbnd [data-k="${k}"]`); if (!r) continue;
+    const o = lbl.bnd[k];
+    for (const r of document.querySelectorAll(`.bndrows [data-k="${k}"]`)) {
     r.querySelector('input[type=checkbox]').checked = o.show; r.querySelector('input[type=color]').value = o.color || '#b3b3b3';
     r.querySelector('.bw').value = String(o.w); r.querySelector('.bt').value = o.d;
+    }
   }
 
   for (const p of ['', 'mp-']) { // the box on the map, and its copy in the save preview
@@ -851,18 +853,21 @@ $('lblsize').onchange = () => { lbl.size = +$('lblsize').value; lblChanged(); };
 $('lblcolor').onchange = () => { lbl.color = $('lblcolor').value; lblChanged(); };
 $('lblhalo').onchange = () => { lbl.halo = $('lblhalo').value; lblChanged(); };
 $('lblreset').onclick = () => { lbl = lblDefault(); lblSync(); lblChanged(); };
-// one row per boundary level: show, colour, width, line type
-$('lblbnd').innerHTML = BND_LEVELS.map(([k, , t]) => `<div class="bndrow" data-k="${k}"><label class="chk"><input type="checkbox"> ${t}</label>` +
-  `<input type="color" title="${t} boundary colour"><select class="bw" title="Width"><option value="0.5">0.5×</option><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select>` +
-  `<select class="bt" title="Line type"><option value="">Dotted</option><option value="solid">Solid</option><option value="dash">Dash</option><option value="long">Long</option><option value="dashdot">Dash-dot</option></select></div>`).join('');
-for (const [k] of BND_LEVELS) {
-  const r = document.querySelector(`#lblbnd [data-k="${k}"]`), o = () => lbl.bnd[k];
-  r.querySelector('input[type=checkbox]').onchange = e => { o().show = e.target.checked; lblChanged(); };
-  r.querySelector('input[type=color]').onchange = e => { o().color = e.target.value; lblChanged(); };
-  r.querySelector('.bw').onchange = e => { o().w = +e.target.value; lblChanged(); };
-  r.querySelector('.bt').onchange = e => { o().d = e.target.value; lblChanged(); };
+// one row per boundary level: show, colour, width, line type; built in the Map style box and in the save preview
+function bndRows(el, after) {
+  el.innerHTML = BND_LEVELS.map(([k, , t]) => `<div class="bndrow" data-k="${k}"><label class="chk"><input type="checkbox"> ${t}</label>` +
+    `<input type="color" title="${t} boundary colour"><select class="bw" title="Width"><option value="0.5">0.5×</option><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select>` +
+    `<select class="bt" title="Line type"><option value="">Dotted</option><option value="solid">Solid</option><option value="dash">Dash</option><option value="long">Long</option><option value="dashdot">Dash-dot</option></select></div>`).join('');
+  for (const [k] of BND_LEVELS) {
+    const r = el.querySelector(`[data-k="${k}"]`), o = () => lbl.bnd[k], done = () => { lblChanged(); lblSync(); after(); };
+    r.querySelector('input[type=checkbox]').onchange = e => { o().show = e.target.checked; done(); };
+    r.querySelector('input[type=color]').onchange = e => { o().color = e.target.value; done(); };
+    r.querySelector('.bw').onchange = e => { o().w = +e.target.value; done(); };
+    r.querySelector('.bt').onchange = e => { o().d = e.target.value; done(); };
+  }
+  lblSync();
 }
-lblSync();
+bndRows($('lblbnd'), () => {});
 
 // ================= export frame (4:3, 16:9, A4 portrait) =================
 let box = { x: 0, y: 0, w: 400, h: 300 };
@@ -2006,7 +2011,7 @@ const polderLayer = new DataLayer({
 // district boundaries (dashed), with each district's name near the middle of its part inside the frame
 // (the line itself is not drawn)
 function drawDistNames(x, proj, s, W, H, b) {
-  const fs = Math.round(12 * s), R = nameRect(W, H) || [0, 0, W, H], boxes = [], areas = [];
+  const fs = Math.round(15 * s), R = nameRect(W, H) || [0, 0, W, H], boxes = [], areas = [];
   for (const [name, rings] of extra.distn.data) for (const r of rings) { // the outlines in view, on screen
     if (!r.bb) { r.bb = [90, 180, -90, -180]; for (let i = 0; i < r.length; i += 2) { r.bb[0] = Math.min(r.bb[0], r[i]); r.bb[1] = Math.min(r.bb[1], r[i + 1]); r.bb[2] = Math.max(r.bb[2], r[i]); r.bb[3] = Math.max(r.bb[3], r[i + 1]); } }
     if (r.bb[0] > b.getNorth() || r.bb[2] < b.getSouth() || r.bb[1] > b.getEast() || r.bb[3] < b.getWest()) continue;
@@ -2021,7 +2026,7 @@ function drawDistNames(x, proj, s, W, H, b) {
     return c;
   };
   // the boundaries: white dashed line on a dark casing (line type, width and colour can be changed in the save preview)
-  const line = $('distnline').checked; // unticked: names only, e.g. beside the Map view's own district lines
+  const line = false; // names only: the boundary lines come from the Map view (Map style), or the imagery's own labels
   if (line && areas.length && !rowOff(x, { distn: [1] })) {
     const [lw, ld] = lineLook(x, DIST_COLOR, true, 1.4 * s, [6 * s, 4 * s]);
     x.save(); x.lineJoin = 'round'; x.setLineDash(ld);
@@ -2030,7 +2035,7 @@ function drawDistNames(x, proj, s, W, H, b) {
     x.strokeStyle = DIST_COLOR; x.lineWidth = lw; x.stroke();
     x.restore();
   }
-  if (!$('distnnames').checked) return line ? areas : [];
+
   // each district named once, near the middle of the part of it inside the frame: the spot farthest from both
   // its boundary and the frame edge (several pieces of one district: the biggest piece in view)
   const segD = (px, py, p) => {
@@ -2133,13 +2138,11 @@ for (const k of EXTRA_KEYS) {
   const nm = k + 'names';
   $('ov-' + k).checked = recall('ov-' + k, k === 'haor81'); // 52+29 haors ticked by default (shown once the group is on)
   $('ov-' + k).onchange = async () => { store('ov-' + k, $('ov-' + k).checked); ovVersion++; await setExtra(k); frames.length && showItem(pos); };
-  if (!$(nm)) continue; // 52+29 haors use the haor names tick
+  if (!$(nm)) { if (k === 'distn') setExtra(k); continue; } // 52+29 haors use the haor names tick; district names have none
   $(nm).checked = recall(nm, true);
   $(nm).onchange = () => { store(nm, $(nm).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
   setExtra(k);
 }
-$('distnline').checked = recall('distnline', true); // District boundaries: line on/off (names stay)
-$('distnline').onchange = () => { store('distnline', $('distnline').checked); ovVersion++; distnLayer.redraw(); frames.length && showItem(pos); };
 for (const [id, k] of [['haorclear', 'haor'], ['polderclear', 'polder']]) { // transparent haor / polder areas
   $(id).checked = recall(id, false);
   $(id).onchange = () => { store(id, $(id).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
@@ -3663,6 +3666,8 @@ document.body.insertAdjacentHTML('beforeend', `<div id="mprev" role="dialog" ari
       <label><input type="checkbox" id="mp-lblshow"> Show labels</label>
       <div class="mplblrow">Size <select id="mp-lblsize"><option value="0.75">Small</option><option value="1">Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="2">Largest</option></select>
         Text <input type="color" id="mp-lblcolor" title="Text colour"> Outline <input type="color" id="mp-lblhalo" title="Outline colour"></div>
+      <div class="subhd">Boundaries</div>
+      <div id="mpbnd" class="bndrows"></div>
     </div>
     <div class="subhd">Legend items</div>
     <div id="mpleg"></div>
@@ -3794,6 +3799,7 @@ function openMapPreview(f) {
     $('mplbl').hidden = !f.vec; $('mpsave').disabled = false; lblSync();
     for (const [id, set] of [['mp-lblshow', el => lbl.hide = !el.checked], ['mp-lblsize', el => lbl.size = +el.value], ['mp-lblcolor', el => lbl.color = el.value], ['mp-lblhalo', el => lbl.halo = el.value]])
       $(id).onchange = () => { set($(id)); lblChanged(); lblSync(); redraw(); };
+    bndRows($('mpbnd'), redraw);
     $('mpreset').onclick = () => { frameLay.pos = {}; frameLay.size = {}; frameLay.colors = {}; frameLay.lines = {}; frameLay.legOff = []; saveLay(); ovVersion++; render(); };
     const onResize = () => c && handles();
     const key = e => { if (e.key === 'Escape') close(false); };
