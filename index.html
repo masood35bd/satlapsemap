@@ -158,6 +158,14 @@
   .dot { width:10px; height:10px; border-radius:50%; background:#ff3b30; border:1.5px solid #fff; display:inline-block; flex:0 0 10px; margin:0 4px; }
   .tri { width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:11px solid #1e88e5; display:inline-block; flex:0 0 12px; margin:0 3px; }
   .sq { width:13px; height:10px; background:rgba(0,188,212,.35); border:1.5px solid #00bcd4; display:inline-block; flex:0 0 13px; margin:0 3px; }
+  .sugg { margin-top:6px; font-size:12px; border-top:1px solid #ddd; padding-top:5px; min-width:220px; }
+  .sugg .sugghd { font-weight:600; margin-bottom:4px; }
+  .sugg label { display:block; color:#555; margin:4px 0 0; font-size:11.5px; }
+  .sugg select, .sugg input, .sugg textarea { width:100%; box-sizing:border-box; margin:2px 0 0; padding:3px 5px; font:12px system-ui,sans-serif; background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; }
+  .sugg .scur { color:#666; font-size:11.5px; margin-top:2px; word-break:break-word; }
+  .sugg .sbtns { display:flex; gap:6px; margin-top:6px; }
+  .sugg .sbtns button { width:auto; margin:0; padding:4px 12px; font-size:12px; }
+  .sugg .smsg { margin-top:4px; color:#0a7a5c; }
   .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; }
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
   details.panel > summary { list-style:none; cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--hdrtext); background:var(--hdr); margin:0 -16px 6px; padding:10px 18px; }
@@ -806,6 +814,51 @@ $('acctoff').onclick = async () => {
   cloud.ready = false; store('cloudSync', null); // the next sign-in here combines placemarks again instead of replacing them
   await cloud.fb.A.signOut(cloud.fb.auth); cloudStatus('');
 };
+// ---- "Suggest a correction" in layer pop-ups: signed-in users can propose a new value for any attribute.
+// Suggestions go to the Realtime Database at suggestions/{id} (only the site owner can read them there).
+function addSuggest(p) {
+  const pc = p.getElement() && p.getElement().querySelector('.leaflet-popup-content');
+  const tbl = pc && pc.querySelector('table.bwpop'); if (!tbl || pc.querySelector('.sugg')) return;
+  const title = (pc.querySelector('b') || {}).textContent || '';
+  const rows = [...tbl.querySelectorAll('tr')].map(r => [...r.children].map(c => c.textContent.trim())).filter(r => r.length === 2 && r[0] && r[0] !== 'Lat, lon');
+  const box = document.createElement('div'); box.className = 'sugg';
+  const relayout = () => { try { p._updateLayout(); p._updatePosition(); p._adjustPan(); } catch (e) {} };
+  const link = (text, fn) => { const a = Object.assign(document.createElement('a'), { href: '#', textContent: text }); a.onclick = e => { e.preventDefault(); fn(); }; return a; };
+  if (!cloud.user) { // signed out: offer sign-in
+    if (!FIREBASE_CONFIG) return;
+    box.append(link('Sign in to suggest a correction', () => $('signbtn').click()));
+    pc.appendChild(box); relayout(); return;
+  }
+  box.append(link('Suggest a correction', () => {
+    const opts = rows.map(([k, v], i) => `<option value="${i}">${esc(k)}</option>`).join('') + '<option value="new">Other / missing item</option>';
+    box.innerHTML = `<div class="sugghd">Suggest a correction</div>` +
+      `<label>Item <select class="sf">${opts}</select></label>` +
+      `<div class="scur"></div><input class="sname" placeholder="Name of the item" hidden>` +
+      `<label>Correct value <input class="sval" maxlength="300"></label>` +
+      `<label>Note / source (optional) <textarea class="snote" rows="2" maxlength="500"></textarea></label>` +
+      `<div class="sbtns"><button type="button" class="ssend">Send</button><button type="button" class="sec scancel">Cancel</button></div><div class="smsg"></div>`;
+    const q = s => box.querySelector(s);
+    const show = () => { const nw = q('.sf').value === 'new'; q('.sname').hidden = !nw; q('.scur').textContent = nw ? '' : 'Now: ' + (rows[q('.sf').value][1] || '(empty)'); relayout(); };
+    q('.sf').onchange = show; show();
+    q('.scancel').onclick = () => { box.remove(); addSuggest(p); relayout(); };
+    q('.ssend').onclick = async () => {
+      const nw = q('.sf').value === 'new', field = nw ? q('.sname').value.trim() : rows[q('.sf').value][0], val = q('.sval').value.trim();
+      if (!field || !val) { q('.smsg').textContent = 'Please fill in the item and the correct value.'; relayout(); return; }
+      q('.ssend').disabled = true; q('.smsg').textContent = 'Sending…';
+      try {
+        const { fs, db } = cloud.fb, u = cloud.user, ll = p.getLatLng();
+        await fs.push(fs.ref(db, 'suggestions'), { uid: u.uid, name: u.displayName || '', email: u.email || '', feature: title.slice(0, 200),
+          layer: (rows.find(r => r[0] === 'Layer' || r[0] === 'Source') || ['', ''])[1].slice(0, 100), field: field.slice(0, 100),
+          now: nw ? '' : (rows[q('.sf').value][1] || '').slice(0, 300), value: val.slice(0, 300), note: q('.snote').value.trim().slice(0, 500),
+          lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5), at: fs.serverTimestamp() });
+        box.innerHTML = '<div class="smsg">Thank you! Your suggestion was sent for review.</div>';
+      } catch (e) { q('.ssend').disabled = false; q('.smsg').textContent = 'Could not send: ' + e.message; }
+      relayout();
+    };
+  }));
+  pc.appendChild(box); relayout();
+}
+map.on('popupopen', e => addSuggest(e.popup));
 // ---- hover pop-ups for anything with data-tip (help text, credits)
 const tipEl = document.createElement('div'); tipEl.id = 'tip'; document.body.appendChild(tipEl);
 const SRC_INFO = {
