@@ -823,7 +823,7 @@ function addSuggest(p) {
   const rows = [...tbl.querySelectorAll('tr')].map(r => [...r.children].map(c => c.textContent.trim())).filter(r => r.length === 2 && r[0] && r[0] !== 'Lat, lon');
   const box = document.createElement('div'); box.className = 'sugg';
   const relayout = () => { try { p._updateLayout(); p._updatePosition(); p._adjustPan(); } catch (e) {} };
-  const link = (text, fn) => { const a = Object.assign(document.createElement('a'), { href: '#', textContent: text }); a.onclick = e => { e.preventDefault(); fn(); }; return a; };
+  const link = (text, fn) => { const a = Object.assign(document.createElement('a'), { href: '#', textContent: text }); a.onclick = e => { e.preventDefault(); setTimeout(fn); }; return a; }; // after the click: Leaflet must still find the link inside the pop-up, or it closes it
   if (!cloud.user) { // signed out: offer sign-in
     if (!FIREBASE_CONFIG) return;
     box.append(link('Sign in to suggest a correction', () => $('signbtn').click()));
@@ -840,7 +840,7 @@ function addSuggest(p) {
     const q = s => box.querySelector(s);
     const show = () => { const nw = q('.sf').value === 'new'; q('.sname').hidden = !nw; q('.scur').textContent = nw ? '' : 'Now: ' + (rows[q('.sf').value][1] || '(empty)'); relayout(); };
     q('.sf').onchange = show; show();
-    q('.scancel').onclick = () => { box.remove(); addSuggest(p); relayout(); };
+    q('.scancel').onclick = () => setTimeout(() => { box.remove(); addSuggest(p); relayout(); });
     q('.ssend').onclick = async () => {
       const nw = q('.sf').value === 'new', field = nw ? q('.sname').value.trim() : rows[q('.sf').value][0], val = q('.sval').value.trim();
       if (!field || !val) { q('.smsg').textContent = 'Please fill in the item and the correct value.'; relayout(); return; }
