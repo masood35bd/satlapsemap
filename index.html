@@ -159,7 +159,6 @@
   .tri { width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:11px solid #1e88e5; display:inline-block; flex:0 0 12px; margin:0 3px; }
   .sq { width:13px; height:10px; background:rgba(0,188,212,.35); border:1.5px solid #00bcd4; display:inline-block; flex:0 0 13px; margin:0 3px; }
   .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; }
-  .showmore { margin-top:4px; font-size:12px; } .moretbl { margin-top:6px; max-height:240px; overflow:auto; border-top:1px solid #ddd; padding-top:4px; } .moretbl .morehd { font-size:11px; color:#666; margin-bottom:2px; }
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
   details.panel > summary { list-style:none; cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--hdrtext); background:var(--hdr); margin:0 -16px 6px; padding:10px 18px; }
   details.panel { border-top:none; margin-top:10px; }
@@ -1584,45 +1583,6 @@ const BwdbLayer = L.Layer.extend({
 });
 const bwdbLayer = new BwdbLayer();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// ---- "Show more" in pop-ups: every attribute of the feature from its source file (details-*.js, loaded on the first click),
-// found by the feature's first point (lines: first|last point), rounded to 4 decimals
-const ptKey = (lat, lon) => (+lat).toFixed(4) + ',' + (+lon).toFixed(4);
-const ringKey = p => ptKey(p[0], p[1]); // areas: first point of the outline
-const lineKey2 = p => ptKey(p[0], p[1]) + '|' + ptKey(p[p.length - 2], p[p.length - 1]);
-const moreLink = (file, key) => `<div class="showmore"><a href="#" data-l="${file}" data-k="${key}">Show more</a></div>`;
-const detailsLoading = {};
-function loadDetails(l) {
-  if (window.DETAILS && DETAILS[l]) return Promise.resolve();
-  return detailsLoading[l] || (detailsLoading[l] = new Promise((res, rej) => {
-    const s = document.createElement('script'); s.src = `details-${l}.js`;
-    s.onload = () => res(); s.onerror = () => { delete detailsLoading[l]; rej(new Error('not found')); };
-    document.head.appendChild(s);
-  }));
-}
-function findDetail(D, k) { // exact key, else the nearest one within about 15 m (rounding at the 4th decimal)
-  if (D.r[k]) return D.r[k];
-  const want = k.split(/[|,]/).map(Number); let best = null, bd = 0.00025;
-  for (const key in D.r) {
-    const v = key.split(/[|,]/).map(Number); if (v.length !== want.length) continue;
-    const d = Math.max(...v.map((x, i) => Math.abs(x - want[i]))); if (d < bd) { bd = d; best = key; }
-  }
-  return best && D.r[best];
-}
-document.addEventListener('click', async e => {
-  const a = e.target.closest && e.target.closest('.showmore a'); if (!a) return;
-  e.preventDefault();
-  const box = a.parentElement, l = a.dataset.l; a.textContent = 'Loading…';
-  try {
-    await loadDetails(l);
-    const D = DETAILS[l], v = findDetail(D, a.dataset.k);
-    if (!v) { box.textContent = 'No further details for this item.'; return; }
-    const rows = D.f.map((f, i) => [f, v[i]]).filter(r => r[1]);
-    box.outerHTML = `<div class="moretbl"><div class="morehd">All properties</div><table class="bwpop">` +
-      rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('') + '</table></div>';
-    const p = map._popup, pc = p && p.getElement() && p.getElement().querySelector(".leaflet-popup-content");
-    if (pc && pc.contains(document.querySelector(".moretbl"))) p.setContent(pc.innerHTML); // keep the longer content and resize the pop-up
-  } catch (err) { box.textContent = 'Could not load the details.'; }
-}, true); // capture: pop-ups stop clicks from reaching the page
 function bwdbPopup(r) {
   const rows = [['Type', r[3]], ['Scheme', r[4]], ['Built', r[5]], ['Status', r[6]], ['Division', r[7]], ['District', r[8]], ['Upazila', r[9]], ['ID', r[10]], ['Zone file', r[11]]]
     .filter(x => x[1]).map(x => `<tr><td>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('');
@@ -1899,7 +1859,7 @@ function workPopup(k, rv) {
   const rows = [['Type', K[0]], ['Work', rv.wt], ['Status', rv.st], ['Polder', rv.pol], ['Chainage', rv.ch], ['Project', rv.prj], ['Project no.', rv.pno],
     ['Description', rv.ds], ['Remarks', rv.rem], ['Length (this line)', rv.km ? fmtLen(rv.km * 1000) : '']]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(rv.n || K[0])}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>${esc(extra[k].label)}</td></tr></table>` + moreLink('works', lineKey2(rv.p[0]));
+  return `<b>${esc(rv.n || K[0])}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>${esc(extra[k].label)}</td></tr></table>`;
 }
 // Canal structures (points): small squares coloured by type group; hollow = proposed
 const CSTR_GROUPS = [[/regulator|sluice|inlet|outlet|escape|turn out/i, 'Regulator / sluice', '#ff4081'], [/bridge/i, 'Bridge', '#ffffff'], [/culvert/i, 'Culvert', '#ffd740'],
@@ -1924,7 +1884,7 @@ function drawCstr(x, proj, s, W, H, b) { // returns drawn points for nearPt
 function cstrPopup(d) {
   const rows = [['Type', d[3]], ['Work', d[4]], ['Status', d[5]], ['Polder', d[6]], ['Vents', d[7]], ['Project', d[8]], ['Description', d[9]], ['Remarks', d[10]]]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(d[2] || d[3] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>Canal structures</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr></table>` + moreLink('cstr', ptKey(d[0], d[1]));
+  return `<b>${esc(d[2] || d[3] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>Canal structures</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr></table>`;
 }
 function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor, onePerName) { // returns [{ rv, sp: screen polylines }] for click tests
   const shown = [], lk = layerKey(list);
@@ -2060,24 +2020,24 @@ function majorPopup(rv) {
   const rows = [['Width', rv.wd || (rv.w === 'Char' ? 'Char (island) outline' : rv.w)], ['Offtake', rv.off], ['Outfall', rv.out],
     ['Length (this line)', rv.km ? fmtLen(rv.km * 1000) : ''], ...other]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(rv.n || 'River')}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>BD_Rivers</td></tr></table>` + moreLink('major', lineKey2(rv.p[0]));
+  return `<b>${esc(rv.n || 'River')}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>BD_Rivers</td></tr></table>`;
 }
 function roadPopup(rd) {
   const rows = [['Class', ROAD_CLASS[rd.c][0]], ['Road type', rd.t], ['Surface', rd.sf], ['From', rd.fr], ['To', rd.to], ['Length (this line)', rd.km ? fmtLen(rd.km * 1000) : '']]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(rd.n || ROAD_CLASS[rd.c][0])}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>BD_Roads</td></tr></table>` + moreLink('roads', lineKey2(rd.p[0]));
+  return `<b>${esc(rd.n || ROAD_CLASS[rd.c][0])}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>BD_Roads</td></tr></table>`;
 }
 function wlPopup(d) {
   const rows = [['River', d[3]], ['Status', d[4]], ['Gauge', d[5]], ['Sensor', d[6]], ['Structure', d[7]], ['Remarks', d[8]], ['Division', d[9]]]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(d[2] || 'WL station')}</b><table class="bwpop">${rows}<tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr></table>` + moreLink('wl', ptKey(d[0], d[1]));
+  return `<b>${esc(d[2] || 'WL station')}</b><table class="bwpop">${rows}<tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr></table>`;
 }
 function haorPopup(h) {
   const yes = v => v === '1' ? 'Yes' : v === '0' ? 'No' : v;
   const rows = [['Haor system', h.sys !== h.n ? h.sys : ''], ['Area', h.km2 ? h.km2 + ' km²' : ''], ['Type', h.type],
     ['EIH', yes(h.eih)], ['ECH', yes(h.ech)], ['IBA (Important Bird Area)', yes(h.iba)]]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(h.n || 'Haor')}</b><table class="bwpop">${rows}</table>` + moreLink('haor', ringKey(h.p[0]));
+  return `<b>${esc(h.n || 'Haor')}</b><table class="bwpop">${rows}</table>`;
 }
 function haor81Popup(h) {
   const ha = v => v ? Number(v).toLocaleString('en-US') + ' ha' : '';
