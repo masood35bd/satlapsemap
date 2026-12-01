@@ -1619,7 +1619,8 @@ document.addEventListener('click', async e => {
     const rows = D.f.map((f, i) => [f, v[i]]).filter(r => r[1]);
     box.outerHTML = `<div class="moretbl"><div class="morehd">All properties</div><table class="bwpop">` +
       rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('') + '</table></div>';
-    if (map._popup) map._popup.update(); // resize the open pop-up
+    const p = map._popup, pc = p && p.getElement() && p.getElement().querySelector(".leaflet-popup-content");
+    if (pc && pc.contains(document.querySelector(".moretbl"))) p.setContent(pc.innerHTML); // keep the longer content and resize the pop-up
   } catch (err) { box.textContent = 'Could not load the details.'; }
 }, true); // capture: pop-ups stop clicks from reaching the page
 function bwdbPopup(r) {
