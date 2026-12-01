@@ -1621,7 +1621,7 @@ document.addEventListener('click', async e => {
       rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('') + '</table></div>';
     if (map._popup) map._popup.update(); // resize the open pop-up
   } catch (err) { box.textContent = 'Could not load the details.'; }
-});
+}, true); // capture: pop-ups stop clicks from reaching the page
 function bwdbPopup(r) {
   const rows = [['Type', r[3]], ['Scheme', r[4]], ['Built', r[5]], ['Status', r[6]], ['Division', r[7]], ['District', r[8]], ['Upazila', r[9]], ['ID', r[10]], ['Zone file', r[11]]]
     .filter(x => x[1]).map(x => `<tr><td>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('');
