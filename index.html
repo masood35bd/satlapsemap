@@ -175,7 +175,7 @@
   .sgpop td { padding:2px 4px; vertical-align:top; border-top:1px solid #eee; word-break:break-word; } .sgpop td:first-child { color:#666; white-space:nowrap; }
   .sgpop .sbtns { display:flex; gap:6px; margin-top:6px; } .sgpop .sbtns button { width:auto; margin:0; padding:4px 12px; font-size:12px; }
   .sgpop .sgmsg { color:#c33; margin-top:4px; }
-  .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; }
+  .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; } .bwpop td.nd { color:#aaa; }
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
   details.panel > summary { list-style:none; cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--hdrtext); background:var(--hdr); margin:0 -16px 6px; padding:10px 18px; }
   details.panel { border-top:none; margin-top:10px; }
@@ -829,7 +829,8 @@ function addSuggest(p) {
   const pc = p.getElement() && p.getElement().querySelector('.leaflet-popup-content');
   const tbl = pc && pc.querySelector('table.bwpop'); if (!tbl || pc.querySelector('.sugg')) return;
   const title = (pc.querySelector('b') || {}).textContent || '';
-  const rows = [...tbl.querySelectorAll('tr')].map(r => [...r.children].map(c => c.textContent.trim())).filter(r => r.length === 2 && r[0] && r[0] !== 'Lat, lon');
+  const rows = [...tbl.querySelectorAll('tr')].map(r => [...r.children].map(c => c.classList.contains('nd') ? '' : c.textContent.trim())) // .nd = no data yet
+    .filter(r => r.length === 2 && r[0] && r[0] !== 'Lat, lon');
   const box = document.createElement('div'); box.className = 'sugg';
   const relayout = () => { try { p._updateLayout(); p._updatePosition(); p._adjustPan(); } catch (e) {} };
   const link = (text, fn) => { const a = Object.assign(document.createElement('a'), { href: '#', textContent: text }); a.onclick = e => { e.preventDefault(); setTimeout(fn); }; return a; }; // after the click: Leaflet must still find the link inside the pop-up, or it closes it
@@ -1710,14 +1711,24 @@ const BwdbLayer = L.Layer.extend({
 });
 const bwdbLayer = new BwdbLayer();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Which attributes apply depends on the structure type. A field that applies is shown even when blank ("—"),
+// so it also appears in "Suggest a correction" and anyone can send the missing value.
+const BWDB_NOVENT = /^(Closure|Spur|Groyne|Rubber Dam|Pump House)$/i; // no vents or gates
+const BWDB_PIPE = /^(Turnout|Syphon|Irrigation Inlet|Flushing Sluice|Drainage Outlet|Head Regulator|LLP inlet|Surface Drainage outlet)/i; // mostly round pipe vents
+const BWDB_GATED = /Sluice|Regulator|Check Structure|WCS|WRS|Escape|Tail Structure|Barrage|Navigation Lock|Fishpass|Spillway|Irrigation Inlet|outlet/i;
 function bwdbPopup(r) {
   const m = v => v ? v + ' m' : ''; // vent sizes and levels are in metres
-  // the source KMZ files have no river/khal name or design/drawing number, and invert level is filled for 1 structure only
-  const rows = [['Type', r[3]], ['Project/Scheme', r[4]], ['Construction year', r[5]], ['Division', r[7]], ['Circle', r[12]], ['Zone', r[13]],
-    ['District', r[8]], ['Upazila', r[9]], ['Union', r[14]], ['Village', r[15]], ['No of vent', r[16]], ['Height of vent', m(r[17])],
-    ['Width of vent', m(r[18])], ['Diameter of vent', m(r[19])], ['Gate Type', r[20]], ['Invert level', m(r[21])]]
-    .filter(x => x[1]).map(x => `<tr><td>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('');
-  return `<b>${esc(r[2] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Lat, lon</td><td>${r[0]}, ${r[1]}</td></tr></table>`;
+  const t = r[3] || '', vented = !BWDB_NOVENT.test(t) || r[16], hasBox = r[17] || r[18], hasPipe = r[19];
+  const pipe = hasPipe || (!hasBox && BWDB_PIPE.test(t)), box = hasBox || (!hasPipe && !BWDB_PIPE.test(t));
+  // [label, value, applies to this type]; the KMZ files have no river/khal name or design/drawing number yet
+  const rows = [['Type', t, 1], ['Project/Scheme', r[4], 1], ['Construction year', r[5], 1], ['Division', r[7], 1], ['Circle', r[12], 1],
+    ['Zone', r[13], 1], ['District', r[8], 1], ['Upazila', r[9], 1], ['Union', r[14], 1], ['Village', r[15], 1], ['Name of River/Khal', '', 1],
+    ['No of vent', r[16], vented], ['Height of vent', m(r[17]), vented && box], ['Width of vent', m(r[18]), vented && box],
+    ['Diameter of vent', m(r[19]), vented && pipe], ['Gate Type', r[20], vented && BWDB_GATED.test(t) && !/^LLP/i.test(t)],
+    ['Invert level', m(r[21]), vented], ['Design/Drawing No.', '', 1]]
+    .filter(x => x[1] || x[2]).map(x => `<tr><td>${x[0]}</td>${x[1] ? `<td>${esc(x[1])}</td>` : '<td class="nd">—</td>'}</tr>`).join('');
+  return `<b>${esc(r[2] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>BWDB structures</td></tr>` +
+    `<tr><td>Lat, lon</td><td>${r[0]}, ${r[1]}</td></tr></table>`;
 }
 async function setBwdb() {
   if (!$('ov-bwdb').checked) { map.removeLayer(bwdbLayer); return; }
