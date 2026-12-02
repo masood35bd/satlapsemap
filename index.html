@@ -166,6 +166,15 @@
   .sugg .sbtns { display:flex; gap:6px; margin-top:6px; }
   .sugg .sbtns button { width:auto; margin:0; padding:4px 12px; font-size:12px; }
   .sugg .smsg { margin-top:4px; color:#0a7a5c; }
+  /* owner only: suggestions drawn on the map */
+  .sugbtn a { color:#ff7a00; position:relative; } .sugbtn a.on { background:#ffe7cc; }
+  .sugbtn .sugn { position:absolute; top:-6px; right:-9px; background:#d33; color:#fff; font-size:10px; line-height:14px; min-width:14px; padding:0 3px; border-radius:7px; font-weight:700; }
+  .sugbtn .sugn:empty { display:none; }
+  .sgpop { font-size:12px; min-width:220px; } .sgpop .sgsub { color:#666; margin-bottom:2px; }
+  .sgpop table { border-collapse:collapse; width:100%; margin-top:4px; }
+  .sgpop td { padding:2px 4px; vertical-align:top; border-top:1px solid #eee; word-break:break-word; } .sgpop td:first-child { color:#666; white-space:nowrap; }
+  .sgpop .sbtns { display:flex; gap:6px; margin-top:6px; } .sgpop .sbtns button { width:auto; margin:0; padding:4px 12px; font-size:12px; }
+  .sgpop .sgmsg { color:#c33; margin-top:4px; }
   .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; }
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
   details.panel > summary { list-style:none; cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--hdrtext); background:var(--hdr); margin:0 -16px 6px; padding:10px 18px; }
@@ -689,7 +698,7 @@ async function ownerCheck() {
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(em));
     ok = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === OWNER_SHA;
   }
-  isOwner = ok; $('totsaves').classList.toggle('own', ok);
+  isOwner = ok; $('totsaves').classList.toggle('own', ok); sugOwner(ok);
   if (!ok && $('savesmap').open) $('savesmap').close();
 }
 function cloudShow() { // fill the button and window for signed in / signed out
@@ -859,6 +868,70 @@ function addSuggest(p) {
   pc.appendChild(box); relayout();
 }
 map.on('popupopen', e => addSuggest(e.popup));
+// ---- owner only: users' suggestions drawn on the map, live from suggestions/{id}.
+// A flag button (top left) appears when the owner is signed in: orange dots are new, grey ones are reviewed.
+var sug = { layer: null, off: null, ctl: null, btn: null, first: false };
+function sugOwner(ok) { // called by ownerCheck: add or remove the button
+  if (ok && !sug.ctl) {
+    const Ctl = L.Control.extend({
+      options: { position: 'topleft' },
+      onAdd() {
+        const bar = L.DomUtil.create('div', 'leaflet-bar fsbtn sugbtn'), a = L.DomUtil.create('a', '', bar);
+        a.href = '#'; a.title = 'Show suggested corrections from users'; a.innerHTML = '⚑<span class="sugn"></span>';
+        L.DomEvent.disableClickPropagation(bar);
+        L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); sugToggle(); });
+        sug.btn = a; return bar;
+      }
+    });
+    sug.ctl = new Ctl().addTo(map);
+  }
+  if (!ok && sug.ctl) { sugStop(); sug.ctl.remove(); sug.ctl = null; }
+}
+function sugStop() {
+  if (sug.off) sug.off(); sug.off = null;
+  if (sug.layer) sug.layer.remove(); sug.layer = null;
+  if (sug.btn) { sug.btn.classList.remove('on'); sug.btn.querySelector('.sugn').textContent = ''; }
+}
+async function sugToggle() {
+  if (sug.layer) { sugStop(); setStatus('Suggestions hidden.'); return; }
+  const { fs, db } = await cloudLoad();
+  sug.layer = L.featureGroup().addTo(map); sug.btn.classList.add('on'); sug.first = true;
+  setStatus('Loading suggestions…');
+  sug.off = fs.onValue(fs.ref(db, 'suggestions'), snap => sugDraw(snap.val() || {}),
+    e => { sugStop(); setStatus('Could not read suggestions: ' + e.message + ' (check the database rules)'); });
+}
+function sugDraw(all) {
+  if (!sug.layer) return;
+  sug.layer.clearLayers();
+  const items = Object.entries(all).filter(([, s]) => s && isFinite(s.lat) && isFinite(s.lng))
+    .sort((a, b) => !!b[1].reviewed - !!a[1].reviewed); // new ones drawn last, on top
+  let fresh = 0;
+  for (const [id, s] of items) {
+    if (!s.reviewed) fresh++;
+    L.circleMarker([s.lat, s.lng], { radius: 8, weight: 2, color: '#fff', fillColor: s.reviewed ? '#888' : '#ff7a00', fillOpacity: .95 })
+      .bindTooltip(esc(s.field || '') + ': ' + esc(s.value || ''))
+      .bindPopup(() => sugPopup(id, s), { maxWidth: 320 })
+      .addTo(sug.layer);
+  }
+  sug.btn.querySelector('.sugn').textContent = fresh || '';
+  setStatus(`${items.length} suggestion${items.length === 1 ? '' : 's'}, ${fresh} new. Orange = new, grey = reviewed. Click a dot for details.`);
+  if (sug.first && items.length) map.fitBounds(sug.layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
+  sug.first = false;
+}
+function sugPopup(id, s) {
+  const d = document.createElement('div'); d.className = 'sgpop';
+  const row = (k, v) => v ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
+  d.innerHTML = `<b>${esc(s.feature || 'Feature')}</b>` + (s.layer ? `<div class="sgsub">${esc(s.layer)}</div>` : '') +
+    '<table>' + row('Item', esc(s.field || '')) + row('Now', esc(s.now || '')) + row('Suggested', s.value ? '<b>' + esc(s.value) + '</b>' : '') +
+    row('Note', esc(s.note || '')) + row('From', esc(s.name || '') + (s.email ? ' &lt;' + esc(s.email) + '&gt;' : '')) +
+    row('Sent', s.at ? esc(new Date(s.at).toLocaleString()) : '') + row('Place', `${s.lat}, ${s.lng}`) + '</table>' +
+    `<div class="sbtns"><button type="button" class="sgrev">${s.reviewed ? 'Mark as new' : 'Mark reviewed'}</button>` +
+    '<button type="button" class="sec sgdel">Delete</button></div><div class="sgmsg"></div>';
+  const { fs, db } = cloud.fb, r = fs.ref(db, 'suggestions/' + id), msg = t => { d.querySelector('.sgmsg').textContent = t; };
+  d.querySelector('.sgrev').onclick = () => fs.update(r, { reviewed: !s.reviewed }).catch(e => msg('Could not save: ' + e.message));
+  d.querySelector('.sgdel').onclick = () => { if (confirm('Delete this suggestion for good?')) fs.remove(r).catch(e => msg('Could not delete: ' + e.message)); };
+  return d;
+}
 // ---- hover pop-ups for anything with data-tip (help text, credits)
 const tipEl = document.createElement('div'); tipEl.id = 'tip'; document.body.appendChild(tipEl);
 const SRC_INFO = {
