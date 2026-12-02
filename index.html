@@ -175,6 +175,27 @@
   .sgpop td { padding:2px 4px; vertical-align:top; border-top:1px solid #eee; word-break:break-word; } .sgpop td:first-child { color:#666; white-space:nowrap; }
   .sgpop .sbtns { display:flex; gap:6px; margin-top:6px; } .sgpop .sbtns button { width:auto; margin:0; padding:4px 12px; font-size:12px; }
   .sgpop .sgmsg { color:#c33; margin-top:4px; }
+  /* 5. Contribute to map layers (sidebar) and the owner's review of contributions on the map */
+  #contrib p { margin:4px 0; font-size:12px; color:var(--muted); }
+  #contrib textarea { width:100%; padding:8px; border-radius:6px; border:1px solid var(--line); background:var(--field); color:var(--text); font:inherit; resize:vertical; }
+  #contrib .crad { display:flex; gap:14px; flex-wrap:wrap; } #contrib .crad label { display:flex; align-items:center; gap:5px; margin:2px 0; color:var(--text); font-size:12.5px; }
+  #contrib input[type=radio], #contrib input[type=checkbox] { width:auto; margin:0; }
+  #conmarks { max-height:340px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px 6px; margin-top:6px; font-size:12.5px; }
+  #conmarks .cfold { font-weight:600; color:var(--muted); margin:6px 0 2px; display:flex; align-items:center; gap:5px; }
+  #conmarks .citem { display:flex; align-items:center; gap:6px; margin:3px 0; color:var(--text); font-size:12.5px; }
+  #conmarks .citem span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #conmarks .cattr { margin:2px 0 8px 22px; display:grid; grid-template-columns:auto 1fr; gap:3px 6px; align-items:center; }
+  #conmarks .cattr label { margin:0; font-size:11px; white-space:nowrap; }
+  #conmarks .cattr input { padding:3px 5px; font-size:12px; }
+  #conmine .cmine { border-top:1px solid var(--line); padding:6px 0; font-size:12px; }
+  #conmine .cmine b { color:var(--text); font-weight:600; }
+  #conmine .cst { display:inline-block; padding:0 6px; border-radius:8px; font-size:11px; margin-left:4px; }
+  .cst.new { background:#ff7a00; color:#000; } .cst.added { background:#2e7d32; color:#fff; } .cst.rejected { background:#777; color:#fff; }
+  #conmine button { width:auto; margin:4px 6px 0 0; padding:3px 10px; font-size:11.5px; }
+  .conbtn a { color:#2e7d32; }
+  .sgpop .cfeat { max-height:180px; overflow:auto; }
+  .sgpop input { width:100%; box-sizing:border-box; padding:3px 5px; font:12px system-ui,sans-serif; margin-top:4px; background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; }
+  .sgpop .sbtns { flex-wrap:wrap; }
   .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; } .bwpop td.nd { color:#aaa; }
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
   details.panel > summary { list-style:none; cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--hdrtext); background:var(--hdr); margin:0 -16px 6px; padding:10px 18px; }
@@ -438,7 +459,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   </div>
   <input type="file" id="kmlfile" accept=".kml,.kmz" hidden>
   <div class="row" style="margin-top:4px">
-    <div style="flex:3;min-width:0"><label>Map title <span class="info" data-tip="Printed at the top-left of saved maps when the lat/lon border is on (see 6. Settings → Image). Leave empty for no title.">ⓘ</span></label>
+    <div style="flex:3;min-width:0"><label>Map title <span class="info" data-tip="Printed at the top-left of saved maps when the lat/lon border is on (see 7. Settings → Image). Leave empty for no title.">ⓘ</span></label>
       <input id="maptitle" type="text" placeholder="e.g. Beanibazar Upazila" maxlength="120"></div>
     <div style="flex:2;min-width:0"><label>Image resolution <span class="info" data-tip="Width of the saved map (JPG). Higher loads more imagery tiles and makes a bigger file. Maximum uses the sharpest imagery available for the frame (up to 8000 px).">ⓘ</span></label>
       <select id="jpgres">
@@ -458,7 +479,12 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   <div id="marklist"></div>
   </details>
 
-  <details class="panel" data-k="timelapse" open><summary>5. Timelapse &amp; export</summary>
+  <!-- signed-in users send KML/KMZ files or their own placemarks to be added to a map layer (filled by contribRender) -->
+  <details class="panel" data-k="contrib" open><summary>5. Contribute to map layers</summary>
+  <div id="contrib"></div>
+  </details>
+
+  <details class="panel" data-k="timelapse" open><summary>6. Timelapse &amp; export</summary>
   <div class="row">
     <div><label>From year</label><input id="y1" type="number" value="2014" min="1989" max="2026"></div>
     <div><label>To year</label><input id="y2" type="number" value="2026" min="1989" max="2026"></div>
@@ -487,7 +513,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   </div>
   </details>
 
-  <details class="panel" data-k="settings"><summary>6. Settings</summary>
+  <details class="panel" data-k="settings"><summary>7. Settings</summary>
   <div class="subhd">Appearance</div>
   <div id="theme" style="display:flex;gap:20px">
     <label class="chk" style="margin:0"><input type="radio" name="theme" value="dark"> 🌙 Dark</label>
@@ -698,7 +724,7 @@ async function ownerCheck() {
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(em));
     ok = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === OWNER_SHA;
   }
-  isOwner = ok; $('totsaves').classList.toggle('own', ok); sugOwner(ok);
+  isOwner = ok; $('totsaves').classList.toggle('own', ok); sugOwner(ok); conOwner(ok);
   if (!ok && $('savesmap').open) $('savesmap').close();
 }
 function cloudShow() { // fill the button and window for signed in / signed out
@@ -710,6 +736,7 @@ function cloudShow() { // fill the button and window for signed in / signed out
   $('acctmail').textContent = u ? 'Signed in as ' + (u.email || '') : '';
   $('acctout').hidden = !!u; $('acctin').hidden = !u;
   $('acctgo').hidden = !!u; $('acctoff').hidden = !u;
+  contribRender();
 }
 async function cloudLoad() { // Firebase is fetched only for people who use sign-in
   if (cloud.fb) return cloud.fb;
@@ -932,6 +959,268 @@ function sugPopup(id, s) {
   d.querySelector('.sgrev').onclick = () => fs.update(r, { reviewed: !s.reviewed }).catch(e => msg('Could not save: ' + e.message));
   d.querySelector('.sgdel').onclick = () => { if (confirm('Delete this suggestion for good?')) fs.remove(r).catch(e => msg('Could not delete: ' + e.message)); };
   return d;
+}
+// ---- "5. Contribute to map layers": signed-in users send a KML/KMZ file, or items from My placemarks & paths with
+// attributes they type in, to be added to a map layer. Each sending is one record at contributions/{uid}/{id}:
+// { uid, name, email, layer, note, src: 'file' | 'marks', file, count, b: [s, w, n, e], status: 'new' | 'added' | 'rejected',
+//   reply, at, feats: [{ n: name, g: 'pt' | 'ln' | 'pg', c: [[[lat, lon], ...], ...] (parts or rings), a: { attribute: value } }] }
+// Senders see their own records (and can withdraw pending ones); only the site owner sees all of them (button on the map).
+const CON_LAYERS = ['BWDB structures', 'BWDB river training works', 'BWDB WL stations', 'Haor boundaries', 'Coastal polders',
+  'Irrigation canals & khals', 'Embankment', 'Dredging & re-excavation', 'Canal structures', 'BD_Rivers', 'BD_Roads'];
+// attributes asked for each item sent from My placemarks, by layer (the layer's pop-up fields)
+const CON_FIELDS = {
+  'BWDB structures': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Union', 'Village',
+    'Name of River/Khal', 'No of vent', 'Height of vent', 'Width of vent', 'Diameter of vent', 'Gate Type', 'Invert level', 'Design/Drawing No.'],
+  'BWDB WL stations': ['Station ID', 'River', 'Status', 'Gauge type', 'Division', 'Remarks'],
+  'Coastal polders': ['Polder', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Division', 'Remarks']
+};
+const CON_DEFAULT_FIELDS = ['Type', 'District', 'Upazila', 'Division', 'Year', 'Description'];
+const CON_MAX_FEATS = 5000, CON_MAX_CHARS = 4e6, CON_MAX_ATTR_ITEMS = 25;
+var con = { src: 'file', file: '', feats: [], sel: new Set(), attrs: {}, mine: null, off: null, layer: null, ctl: null, btn: null, first: false };
+// database keys can't hold . $ # [ ] /, so attribute names keep them as %XX (like kvOut); conKey reads them back
+const conField = k => String(k || '').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[%.$#[\]\/]/g, c => '%' + c.charCodeAt(0).toString(16));
+const conKey = k => { try { return decodeURIComponent(k); } catch (e) { return k; } };
+function conSet(a, k, v) {
+  k = conField(k); v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 1000);
+  if (k && v && !(k in a) && !/^(OBJECTID|OBJECTID_\d+|FID|SHAPE|Shape_Length|Shape_Area)$/i.test(conKey(k))) a[k] = v;
+}
+// placemarks of a KML with their attributes: <ExtendedData> fields, and two-column tables in <description> (ArcGIS / Google Earth pop-ups)
+function conParseKml(text) {
+  const doc = readXml(text), all = (el, t) => [...el.getElementsByTagNameNS('*', t)];
+  const child = (el, t) => el && [...el.children].find(c => c.localName === t), txt = el => el ? el.textContent.trim() : '';
+  const r6 = n => Math.round(n * 1e6) / 1e6;
+  const parse = s => (s || '').trim().split(/\s+/).map(c => c.split(',').map(Number))
+    .filter(c => c.length >= 2 && isFinite(c[0]) && isFinite(c[1])).map(c => [r6(c[1]), r6(c[0])]);
+  const out = [];
+  for (const pm of all(doc, 'Placemark')) {
+    const a = {}, name = txt(child(pm, 'name')).slice(0, 200);
+    for (const d of all(pm, 'SimpleData')) conSet(a, d.getAttribute('name'), txt(d));
+    for (const d of all(pm, 'Data')) conSet(a, txt(child(d, 'displayName')) || d.getAttribute('name'), txt(child(d, 'value')));
+    const desc = txt(child(pm, 'description'));
+    if (desc) {
+      const h = new DOMParser().parseFromString(desc, 'text/html'); let n = 0;
+      for (const tr of h.querySelectorAll('tr')) {
+        const td = [...tr.children].filter(c => /^T[DH]$/.test(c.tagName));
+        if (td.length === 2 && td[0].textContent.trim()) { conSet(a, td[0].textContent, td[1].textContent); n++; }
+      }
+      if (!n) conSet(a, 'Description', h.body ? h.body.textContent : desc);
+    }
+    const rings = all(pm, 'Polygon').map(p => parse(txt(child(child(child(p, 'outerBoundaryIs'), 'LinearRing'), 'coordinates')))).filter(p => p.length >= 3);
+    const lines = all(pm, 'LineString').map(el => parse(txt(child(el, 'coordinates')))).filter(p => p.length >= 2);
+    for (const tr of all(pm, 'Track')) {
+      const p = all(tr, 'coord').map(c => txt(c).split(/\s+/).map(Number)).filter(c => isFinite(c[0]) && isFinite(c[1])).map(c => [r6(c[1]), r6(c[0])]);
+      if (p.length >= 2) lines.push(p);
+    }
+    if (rings.length) out.push({ n: name, g: 'pg', c: rings, a });
+    if (lines.length) out.push({ n: name, g: 'ln', c: lines, a });
+    for (const el of all(pm, 'Point')) { const p = parse(txt(child(el, 'coordinates')))[0]; if (p) out.push({ n: name, g: 'pt', c: [[p]], a }); }
+  }
+  return out;
+}
+const conBox = feats => { // [south, west, north, east]
+  let s = 90, w = 180, n = -90, e = -180;
+  for (const f of feats) for (const part of f.c) for (const [la, lo] of part) { s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, lo); e = Math.max(e, lo); }
+  return [s, w, n, e];
+};
+const conCount = feats => { const k = { pt: 0, ln: 0, pg: 0 }; feats.forEach(f => k[f.g]++); return k; };
+const conCountText = feats => { const k = conCount(feats), p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return [k.pt && p(k.pt, 'point'), k.ln && p(k.ln, 'line'), k.pg && p(k.pg, 'area')].filter(Boolean).join(', ') || 'nothing'; };
+const conLayerName = () => $('conlayer').value === 'new' ? $('connewlayer').value.trim() : $('conlayer').value;
+function contribRender() {
+  const el = $('contrib'); if (!el) return;
+  const u = cloud.user;
+  if (!u) {
+    if (con.off) { con.off(); con.off = null; }
+    el.dataset.uid = '';
+    el.innerHTML = '<p>Signed-in users can send placemarks, paths, areas or a KML/KMZ file, with their attributes, to be added to a map layer. Each one is checked before it is added.</p>' +
+      ($('signbtn').hidden ? '<p>Sign-in works on the website, not when this page is opened as a file.</p>' : '<button type="button" id="consign" class="sec">Sign in to contribute</button>');
+    if ($('consign')) $('consign').onclick = () => $('signbtn').click();
+    return;
+  }
+  if (el.dataset.uid === u.uid) return; // already built for this person
+  el.dataset.uid = u.uid; con.feats = []; con.file = ''; con.sel.clear(); con.attrs = {};
+  el.innerHTML = '<p>Send placemarks, paths or areas to be added to a map layer. Each one is checked before it is added.</p>' +
+    '<label>Add to layer</label><select id="conlayer">' + CON_LAYERS.map(l => `<option>${esc(l)}</option>`).join('') + '<option value="new">A new layer…</option></select>' +
+    '<input id="connewlayer" placeholder="Name of the new layer" maxlength="80" hidden style="margin-top:4px">' +
+    '<label>Send from</label><div class="crad"><label><input type="radio" name="consrc" value="file" checked> KML/KMZ file</label>' +
+    '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div>' +
+    '<div id="confile"><button type="button" id="conpick" class="sec">Choose KML/KMZ file…</button><input type="file" id="confin" accept=".kml,.kmz" hidden><div id="confsum" class="status" style="min-height:0"></div></div>' +
+    '<div id="conmarks" hidden></div>' +
+    '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="What is it, and where does the data come from (survey, design drawing, field visit…)?"></textarea>' +
+    '<button type="button" id="consend">Send for review</button><div id="conmsg" class="status" style="min-height:0"></div><div id="conmine"></div>';
+  $('conlayer').onchange = () => { $('connewlayer').hidden = $('conlayer').value !== 'new'; conMarksList(); };
+  el.querySelectorAll('input[name=consrc]').forEach(r => r.onchange = () => {
+    con.src = r.value; $('confile').hidden = con.src !== 'file'; $('conmarks').hidden = con.src !== 'marks';
+    if (con.src === 'marks') conMarksList();
+  });
+  $('conpick').onclick = () => $('confin').click();
+  $('confin').onchange = async () => {
+    const file = $('confin').files[0]; $('confin').value = ''; if (!file) return;
+    $('confsum').textContent = 'Reading ' + file.name + '…';
+    try {
+      const buf = await file.arrayBuffer(), b = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+      const feats = conParseKml(b[0] === 0x50 && b[1] === 0x4b ? await kmzToKml(buf) : new TextDecoder().decode(buf));
+      if (!feats.length) throw new Error('no placemarks, paths or areas found in it');
+      con.feats = feats; con.file = file.name.slice(0, 200);
+      const keys = [...new Set(feats.flatMap(f => Object.keys(f.a)))].map(conKey);
+      $('confsum').textContent = `${file.name}: ${conCountText(feats)}.` + (keys.length ? `\nAttributes: ${keys.slice(0, 12).join(', ')}${keys.length > 12 ? ` and ${keys.length - 12} more` : ''}.` : '\nNo attributes found: add them in the description below.');
+      const [s, w, n, e] = conBox(feats); map.fitBounds([[s, w], [n, e]], { maxZoom: 16 });
+    } catch (e) { con.feats = []; con.file = ''; $('confsum').textContent = 'Could not read that file: ' + e.message; }
+  };
+  $('consend').onclick = conSend;
+  const { fs, db } = cloud.fb;
+  if (con.off) con.off();
+  con.off = fs.onValue(fs.ref(db, 'contributions/' + u.uid), snap => { con.mine = snap.val() || {}; conMine(); }, () => { con.mine = null; conMine(); });
+}
+// the chooser for My placemarks & paths: tick items (or a whole folder); ticked items get boxes for the layer's attributes
+function conMarksList() {
+  const box = $('conmarks'); if (!box || box.hidden) return;
+  const items = marks.filter(m => m.type === 'pin' || m.type === 'path');
+  for (const id of [...con.sel]) if (!items.some(m => m.id === id)) con.sel.delete(id);
+  if (!items.length) { box.innerHTML = '<p>You have no placemarks or paths yet. Add them in 3. Prepare Map and Export, or open a KML file there.</p>'; return; }
+  const fields = CON_FIELDS[conLayerName()] || CON_DEFAULT_FIELDS, showAttrs = con.sel.size <= CON_MAX_ATTR_ITEMS;
+  const groups = [[null, items.filter(m => !folderOf(m))]].concat(folders.map(f => [f, items.filter(m => m.fid === f.id)])).filter(g => g[1].length);
+  box.innerHTML = groups.map(([f, list]) => (f ? `<div class="cfold"><input type="checkbox" data-f="${f.id}"${list.every(m => con.sel.has(m.id)) ? ' checked' : ''}>${esc(f.name)} (${list.length})</div>` : '') +
+    list.map(m => `<label class="citem"><input type="checkbox" data-m="${m.id}"${con.sel.has(m.id) ? ' checked' : ''}><span>${m.type === 'pin' ? '📍' : '〰️'} ${esc(m.name || '(no name)')}</span></label>` +
+      (con.sel.has(m.id) && showAttrs ? '<div class="cattr">' + fields.map(k => `<label>${esc(k)}</label><input data-a="${m.id}" data-k="${esc(k)}" value="${esc((con.attrs[m.id] || {})[k] || '')}" maxlength="300">`).join('') + '</div>' : '')).join('')).join('') +
+    `<p>${con.sel.size} selected.${con.sel.size && !showAttrs ? ` Attributes can be typed for up to ${CON_MAX_ATTR_ITEMS} items at a time.` : ''}</p>`;
+  box.querySelectorAll('input[data-m]').forEach(c => c.onchange = () => { c.checked ? con.sel.add(c.dataset.m) : con.sel.delete(c.dataset.m); conMarksList(); });
+  box.querySelectorAll('input[data-f]').forEach(c => c.onchange = () => { items.filter(m => m.fid === c.dataset.f).forEach(m => c.checked ? con.sel.add(m.id) : con.sel.delete(m.id)); conMarksList(); });
+  box.querySelectorAll('input[data-a]').forEach(i => i.oninput = () => { (con.attrs[i.dataset.a] = con.attrs[i.dataset.a] || {})[i.dataset.k] = i.value; });
+}
+async function conSend() {
+  const msg = t => { $('conmsg').textContent = t; }, layer = conLayerName(), note = $('connote').value.trim().slice(0, 1000);
+  let feats = con.feats;
+  if (con.src === 'marks') feats = marks.filter(m => con.sel.has(m.id) && (m.type === 'pin' || m.type === 'path')).map(m => {
+    const a = {}; for (const [k, v] of Object.entries(con.attrs[m.id] || {})) conSet(a, k, v);
+    return { n: (m.name || '').slice(0, 200), g: m.type === 'pin' ? 'pt' : 'ln', c: m.type === 'pin' ? [[m.pts[0]]] : partsOf(m), a };
+  });
+  if (!layer) return msg('Please name the new layer.');
+  if (!feats.length) return msg(con.src === 'file' ? 'Please choose a KML/KMZ file first.' : 'Please tick at least one placemark or path.');
+  if (!note) return msg('Please describe what you are sending and where the data comes from.');
+  if (feats.length > CON_MAX_FEATS) return msg(`That is ${feats.length} items; please send at most ${CON_MAX_FEATS} at a time.`);
+  if (JSON.stringify(feats).length > CON_MAX_CHARS) return msg('That is too much data to send at once (about 4 MB at most). Please split it into smaller files.');
+  const u = cloud.user, { fs, db } = cloud.fb;
+  $('consend').disabled = true; msg('Sending…');
+  try {
+    await fs.push(fs.ref(db, 'contributions/' + u.uid), { uid: u.uid, name: u.displayName || '', email: u.email || '', layer: layer.slice(0, 80), note,
+      src: con.src, file: con.src === 'file' ? con.file : '', count: feats.length, b: conBox(feats), status: 'new', at: fs.serverTimestamp(), feats });
+    msg(`Thank you! ${conCountText(feats)} sent for review.`);
+    $('connote').value = '';
+    if (con.src === 'file') { con.feats = []; con.file = ''; $('confsum').textContent = ''; } else { con.sel.clear(); con.attrs = {}; conMarksList(); }
+  } catch (e) { msg('Could not send: ' + e.message + (/permission/i.test(e.message) ? ' (the database rules need updating, see sign-in-setup.md)' : '')); }
+  $('consend').disabled = false;
+}
+// the sender's own contributions, newest first, with their review status and the owner's reply
+function conMine() {
+  const el = $('conmine'); if (!el) return;
+  if (!con.mine) { el.innerHTML = ''; return; }
+  const list = Object.entries(con.mine).filter(([, r]) => r && r.at).sort((a, b) => b[1].at - a[1].at);
+  const ST = { new: 'Waiting for review', added: 'Added', rejected: 'Not added' };
+  el.innerHTML = list.length ? '<label>Your contributions</label>' + list.map(([id, r]) => `<div class="cmine"><b>${esc(r.layer || '')}</b> · ${r.count || 0} item${r.count === 1 ? '' : 's'}` +
+    `<span class="cst ${esc(r.status || 'new')}">${ST[r.status] || ST.new}</span><br>${new Date(r.at).toLocaleDateString()}${r.file ? ' · ' + esc(r.file) : ''}` +
+    (r.reply ? `<br>Reply: ${esc(r.reply)}` : '') + `<br><button type="button" class="sec" data-show="${id}">Show on map</button>` +
+    ((r.status || 'new') === 'new' ? `<button type="button" class="sec" data-del="${id}">Withdraw</button>` : '') + '</div>').join('') : '';
+  el.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { const r = con.mine[b.dataset.show]; if (r && r.b) map.fitBounds([[r.b[0], r.b[1]], [r.b[2], r.b[3]]], { maxZoom: 16 }); });
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    if (!confirm('Withdraw this contribution? It will be deleted.')) return;
+    const { fs, db } = cloud.fb; fs.remove(fs.ref(db, `contributions/${cloud.user.uid}/${b.dataset.del}`)).catch(e => alert('Could not withdraw: ' + e.message));
+  });
+}
+// ---- owner only: every contribution drawn on the map (orange = waiting, green = added, grey = not added), from a button under ⚑
+function conOwner(ok) {
+  if (ok && !con.ctl) {
+    const Ctl = L.Control.extend({
+      options: { position: 'topleft' },
+      onAdd() {
+        const bar = L.DomUtil.create('div', 'leaflet-bar fsbtn sugbtn conbtn'), a = L.DomUtil.create('a', '', bar);
+        a.href = '#'; a.title = 'Show contributions from users'; a.innerHTML = '⇪<span class="sugn"></span>';
+        L.DomEvent.disableClickPropagation(bar);
+        L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); conToggle(); });
+        con.btn = a; return bar;
+      }
+    });
+    con.ctl = new Ctl().addTo(map);
+  }
+  if (!ok && con.ctl) { conStop(); con.ctl.remove(); con.ctl = null; }
+}
+function conStop() {
+  if (con.offAll) con.offAll(); con.offAll = null;
+  if (con.layer) con.layer.remove(); con.layer = null;
+  if (con.btn) { con.btn.classList.remove('on'); con.btn.querySelector('.sugn').textContent = ''; }
+}
+async function conToggle() {
+  if (con.layer) { conStop(); setStatus('Contributions hidden.'); return; }
+  const { fs, db } = await cloudLoad();
+  con.layer = L.featureGroup().addTo(map); con.btn.classList.add('on'); con.first = true;
+  setStatus('Loading contributions…');
+  con.offAll = fs.onValue(fs.ref(db, 'contributions'), snap => conDraw(snap.val() || {}),
+    e => { conStop(); setStatus('Could not read contributions: ' + e.message + ' (check the database rules)'); });
+}
+const CON_COLOR = { new: '#ff7a00', added: '#2e7d32', rejected: '#888' };
+function conDraw(all) {
+  if (!con.layer) return;
+  con.layer.clearLayers();
+  const recs = [];
+  for (const [uid, byId] of Object.entries(all)) for (const [id, r] of Object.entries(byId || {})) if (r && Array.isArray(r.feats)) recs.push([uid, id, r]);
+  recs.sort((a, b) => (a[2].status === 'new') - (b[2].status === 'new')); // waiting ones drawn last, on top
+  let fresh = 0;
+  for (const [uid, id, r] of recs) {
+    const st = r.status || 'new', col = CON_COLOR[st] || CON_COLOR.new; if (st === 'new') fresh++;
+    r.feats.forEach((f, i) => {
+      if (!f || !Array.isArray(f.c)) return;
+      const lay = f.g === 'pt' ? L.circleMarker(f.c[0][0], { radius: 7, weight: 2, color: '#fff', fillColor: col, fillOpacity: .95 })
+        : f.g === 'pg' ? L.polygon(f.c, { color: col, weight: 3, fillOpacity: .15 }) : L.polyline(f.c, { color: col, weight: 4 });
+      lay.bindTooltip(esc(f.n || r.layer || 'Contribution')).bindPopup(() => conPopup(uid, id, r, i), { maxWidth: 340 }).addTo(con.layer);
+    });
+  }
+  con.btn.querySelector('.sugn').textContent = fresh || '';
+  setStatus(`${recs.length} contribution${recs.length === 1 ? '' : 's'}, ${fresh} waiting. Orange = waiting, green = added, grey = not added. Click one for details.`);
+  if (con.first && recs.length) map.fitBounds(con.layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
+  con.first = false;
+}
+function conPopup(uid, id, r, i) {
+  const f = r.feats[i] || {}, d = document.createElement('div'); d.className = 'sgpop';
+  const row = (k, v) => v ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
+  const ST = { new: 'Waiting for review', added: 'Added', rejected: 'Not added' };
+  d.innerHTML = `<b>${esc(f.n || '(no name)')}</b><div class="sgsub">For ${esc(r.layer || '')} · item ${i + 1} of ${r.feats.length}</div>` +
+    '<div class="cfeat"><table>' + Object.entries(f.a || {}).map(([k, v]) => row(esc(conKey(k)), esc(v))).join('') + '</table></div>' +
+    '<table>' + row('Status', ST[r.status] || ST.new) + row('Description', esc(r.note || '')) + row('File', esc(r.file || '')) +
+    row('From', esc(r.name || '') + (r.email ? ' &lt;' + esc(r.email) + '&gt;' : '')) + row('Sent', r.at ? esc(new Date(r.at).toLocaleString()) : '') +
+    row('Items', conCountText(r.feats)) + '</table>' +
+    `<input class="cnr" placeholder="Reply to the sender (optional)" maxlength="300" value="${esc(r.reply || '')}">` +
+    '<div class="sbtns"><button type="button" data-s="added">Mark added</button><button type="button" class="sec" data-s="rejected">Not added</button>' +
+    (r.status && r.status !== 'new' ? '<button type="button" class="sec" data-s="new">Mark waiting</button>' : '') + '</div>' +
+    '<div class="sbtns"><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button><button type="button" class="sec cnd">Delete</button></div><div class="sgmsg"></div>';
+  const { fs, db } = cloud.fb, ref = fs.ref(db, `contributions/${uid}/${id}`), msg = t => { d.querySelector('.sgmsg').textContent = t; };
+  d.querySelectorAll('[data-s]').forEach(b => b.onclick = () => fs.update(ref, { status: b.dataset.s, reply: d.querySelector('.cnr').value.trim().slice(0, 300) }).catch(e => msg('Could not save: ' + e.message)));
+  d.querySelector('.cnk').onclick = () => conKml(r);
+  d.querySelector('.cnm').onclick = () => { conToMarks(r); msg('Copied to 4. My Placemarks and Paths.'); };
+  d.querySelector('.cnd').onclick = () => { if (confirm('Delete this whole contribution for good?')) fs.remove(ref).catch(e => msg('Could not delete: ' + e.message)); };
+  return d;
+}
+function conKml(r) { // the contribution as KML, attributes as <ExtendedData>, for adding to the layer's data file
+  const co = part => part.map(p => `${p[1]},${p[0]},0`).join(' ');
+  const geo = f => f.g === 'pt' ? `<Point><coordinates>${co(f.c[0])}</coordinates></Point>`
+    : f.g === 'pg' ? (f.c.length > 1 ? '<MultiGeometry>' : '') + f.c.map(p => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${co(p)}</coordinates></LinearRing></outerBoundaryIs></Polygon>`).join('') + (f.c.length > 1 ? '</MultiGeometry>' : '')
+    : (f.c.length > 1 ? '<MultiGeometry>' : '') + f.c.map(p => `<LineString><tessellate>1</tessellate><coordinates>${co(p)}</coordinates></LineString>`).join('') + (f.c.length > 1 ? '</MultiGeometry>' : '');
+  const pm = r.feats.filter(f => f && f.c).map(f => `  <Placemark><name>${esc(f.n || '')}</name>` +
+    (f.a ? '<ExtendedData>' + Object.entries(f.a).map(([k, v]) => `<Data name="${esc(conKey(k))}"><value>${esc(v)}</value></Data>`).join('') + '</ExtendedData>' : '') + geo(f) + '</Placemark>').join('\n');
+  const desc = `For ${r.layer || ''}. From ${r.name || ''} ${r.email || ''}, ${r.at ? new Date(r.at).toLocaleString() : ''}. ${r.note || ''}`;
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(r.layer || 'Contribution')}</name><description>${esc(desc)}</description>\n${pm}\n</Document></kml>\n`;
+  downloadBlob(new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' }), `contribution-${(r.layer || 'layer').replace(/[^\w-]+/g, '_')}-${r.at ? new Date(r.at).toISOString().slice(0, 10) : today()}.kml`);
+}
+function conToMarks(r) { // the owner's own copy, as a folder in My placemarks & paths (attributes stay in the KML download)
+  const fid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  folders.push({ id: fid, name: `${r.layer || 'Contribution'} – ${r.name || 'user'}`, open: false, hidden: false });
+  for (const f of r.feats) if (f && f.c) {
+    const m = f.g === 'pt' ? { type: 'pin', pts: [f.c[0][0]], color: '#ff7a00', w: 3 } : { type: 'path', pts: f.c.reduce((a, b) => b.length > a.length ? b : a), color: '#ff7a00', w: 3 };
+    if (f.g !== 'pt' && f.c.length > 1) m.parts = f.c;
+    if (f.g === 'pg') (m.parts || [m.pts]).forEach(p => { if (p.length && (p[0][0] !== p[p.length - 1][0] || p[0][1] !== p[p.length - 1][1])) p.push(p[0]); });
+    marks.push(normMark(Object.assign(m, { name: f.n || '', fid })));
+  }
+  if (!$('ov-marks').checked) { $('ov-marks').checked = true; store('ov-marks', true); markGroup.addTo(map); }
+  marksChanged();
 }
 // ---- hover pop-ups for anything with data-tip (help text, credits)
 const tipEl = document.createElement('div'); tipEl.id = 'tip'; document.body.appendChild(tipEl);
@@ -2500,7 +2789,7 @@ function saveMarks() {
   marksSaveTimer = setTimeout(() => idbDo('readwrite', s => s.put(marks, 'marks'))
     .catch(e => setStatus('Could not keep placemarks for your next visit: ' + e.message)), 300);
 }
-function marksChanged() { saveMarks(); renderMarks(); renderMarkList(); refreshFrame(); }
+function marksChanged() { saveMarks(); renderMarks(); renderMarkList(); refreshFrame(); conMarksList(); }
 // path caption: a label box offset (dx, dy screen px) from the middle of the path, with an arrow to it
 function defaultCap(pts) { // start the caption 70 px off the path, at right angles to it (above it)
   const half = pathLen(pts) / 2; let d = 0, i = 1;
@@ -4598,6 +4887,7 @@ layoutBox();
 renderHist();
 setBasemap(recall('basemapV2', 'hyb'));
 if (anyOverlayOn()) refreshOverlays();
+contribRender(); // the signed-out text; cloudShow fills it in again on sign-in
 cloudBoot();
 // ---- installable app: the service worker lets Edge/Chrome install the site as a Windows app; the Install button
 // appears only when the browser offers it (not when already installed or running as the app)
