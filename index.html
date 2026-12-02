@@ -1623,13 +1623,14 @@ Object.keys(GROUPS).forEach(g => {
 });
 
 // ---- BWDB hydraulic structures (points from bwdb-structures.js)
-// row: [lat, lon, name, type, scheme, year, status, division, district, upazila, structureId, region]
+// row: [lat, lon, name, type, scheme, year, status, division, district, upazila, structureId, region,
+//       circle, zone, union, village, noOfVent, ventHeight, ventWidth, ventDia, gateType, invertLevel] (built by convert-bwdb-structures.ps1)
 // Drawn on one canvas (not 17,000 separate markers) and only for points in view, so the map stays fast.
 const BWDB_COLOR = '#ff3b30';
 let bwdbData = [], bwdbCells = new Map(), bwdbLoading = null;
 const bwdbOn = () => $('ov-bwdb').checked && bwdbData.length > 0;
 const cellKey = (i, j) => i * 10000 + j; // 0.1° grid cells
-function ensureBwdb() { // load the 3 MB data file only when the layer is first switched on
+function ensureBwdb() { // load the 5 MB data file only when the layer is first switched on
   if (bwdbData.length) return Promise.resolve(true);
   return bwdbLoading || (bwdbLoading = new Promise(res => {
     setOv('Loading BWDB structures…');
@@ -1710,7 +1711,11 @@ const BwdbLayer = L.Layer.extend({
 const bwdbLayer = new BwdbLayer();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function bwdbPopup(r) {
-  const rows = [['Type', r[3]], ['Scheme', r[4]], ['Built', r[5]], ['Status', r[6]], ['Division', r[7]], ['District', r[8]], ['Upazila', r[9]], ['ID', r[10]], ['Zone file', r[11]]]
+  const m = v => v ? v + ' m' : ''; // vent sizes and levels are in metres
+  // the source KMZ files have no river/khal name or design/drawing number, and invert level is filled for 1 structure only
+  const rows = [['Type', r[3]], ['Project/Scheme', r[4]], ['Construction year', r[5]], ['Division', r[7]], ['Circle', r[12]], ['Zone', r[13]],
+    ['District', r[8]], ['Upazila', r[9]], ['Union', r[14]], ['Village', r[15]], ['No of vent', r[16]], ['Height of vent', m(r[17])],
+    ['Width of vent', m(r[18])], ['Diameter of vent', m(r[19])], ['Gate Type', r[20]], ['Invert level', m(r[21])]]
     .filter(x => x[1]).map(x => `<tr><td>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('');
   return `<b>${esc(r[2] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Lat, lon</td><td>${r[0]}, ${r[1]}</td></tr></table>`;
 }
