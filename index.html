@@ -186,7 +186,8 @@
   #conmarks .citem span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #conmarks .cattr { margin:2px 0 8px 22px; display:grid; grid-template-columns:auto 1fr; gap:3px 6px; align-items:center; }
   #conmarks .cattr label { margin:0; font-size:11px; white-space:nowrap; }
-  #conmarks .cattr input { padding:3px 5px; font-size:12px; }
+  #conmarks .cattr input, #conmarks .cattr select { padding:3px 5px; font-size:12px; width:100%; margin:0; box-sizing:border-box; }
+  #conmarks .cattr .cpick input { margin-top:3px; }
   #conmine .cmine { border-top:1px solid var(--line); padding:6px 0; font-size:12px; }
   #conmine .cmine b { color:var(--text); font-weight:600; }
   #conmine .cst { display:inline-block; padding:0 6px; border-radius:8px; font-size:11px; margin-left:4px; }
@@ -852,6 +853,23 @@ $('acctoff').onclick = async () => {
 };
 // ---- "Suggest a correction" in layer pop-ups: signed-in users can propose a new value for any attribute.
 // Suggestions go to the Realtime Database at suggestions/{id} (only the site owner can read them there).
+// ---- name lists for zone / circle / division / district / upazila items (suggest-lists.js, loaded when a form needs them);
+// used by "Suggest a correction" and by "5. Contribute to map layers". 'Other' lets people type a name that isn't listed.
+const NAME_OTHER = '__other';
+const nameListFor = f => { f = String(f || '').toLowerCase();
+  return /upazila|upz|thana/.test(f) ? 'upazila' : /district|\bdist\b/.test(f) ? 'district' : /circle|\bcirc\b/.test(f) ? 'circle' :
+    /zone/.test(f) ? 'zone' : /sub/.test(f) ? '' : /division|^div$/.test(f) ? 'division' : ''; };
+const nameInList = (k, v) => { const L = window.SUGGEST_LISTS; if (!L || !k || !v) return false;
+  return (k === 'division' ? L.division.concat(L.admdiv) : L[k]).some(x => (Array.isArray(x) ? x[0] : x) === v); };
+function nameOptions(k, sel) { // <option>s of list k with sel selected, then "Other"
+  const L = window.SUGGEST_LISTS, o = v => { const val = Array.isArray(v) ? v[0] : v;
+    return `<option value="${esc(val)}"${val === sel ? ' selected' : ''}>${esc(Array.isArray(v) ? v[0] + ' — ' + v[1] : v)}</option>`; };
+  return '<option value="">— choose —</option>' + (k === 'division'
+    ? `<optgroup label="BWDB O&M divisions">${L.division.map(o).join('')}</optgroup><optgroup label="Administrative divisions">${L.admdiv.map(o).join('')}</optgroup>`
+    : L[k].map(o).join('')) + `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type the name)</option>`;
+}
+let namesLoading = null;
+const loadNameLists = () => window.SUGGEST_LISTS ? Promise.resolve() : namesLoading || (namesLoading = loadScript('suggest-lists.js').catch(() => { namesLoading = null; }));
 function addSuggest(p) {
   const pc = p.getElement() && p.getElement().querySelector('.leaflet-popup-content');
   const tbl = pc && pc.querySelector('table.bwpop'); if (!tbl || pc.querySelector('.sugg')) return;
@@ -876,24 +894,20 @@ function addSuggest(p) {
       `<label>Note / source (optional) <textarea class="snote" rows="2" maxlength="500"></textarea></label>` +
       `<div class="sbtns"><button type="button" class="ssend">Send</button><button type="button" class="sec scancel">Cancel</button></div><div class="smsg"></div>`;
     const q = s => box.querySelector(s);
-    // names to pick from for zone / circle / division / district / upazila items (suggest-lists.js, loaded with the form)
-    const listFor = f => { f = f.toLowerCase();
-      return /upazila|upz|thana/.test(f) ? 'upazila' : /district|\bdist\b/.test(f) ? 'district' : /circle|\bcirc\b/.test(f) ? 'circle' :
-        /zone/.test(f) ? 'zone' : /sub/.test(f) ? '' : /division|^div$/.test(f) ? 'division' : ''; };
+    // names to pick from for zone / circle / division / district / upazila items
     const fillOpts = () => {
-      const nw = q('.sf').value === 'new', L = window.SUGGEST_LISTS, k = L && listFor(nw ? q('.sname').value : rows[q('.sf').value][0]);
+      const nw = q('.sf').value === 'new', k = window.SUGGEST_LISTS && nameListFor(nw ? q('.sname').value : rows[q('.sf').value][0]);
       q('.soptl').hidden = !k;
-      if (!k) return;
-      const o = v => `<option value="${esc(Array.isArray(v) ? v[0] : v)}">${esc(Array.isArray(v) ? v[0] + ' — ' + v[1] : v)}</option>`;
-      q('.sopt').innerHTML = '<option value="">— choose —</option>' + (k === 'division'
-        ? `<optgroup label="BWDB O&M divisions">${L.division.map(o).join('')}</optgroup><optgroup label="Administrative divisions">${L.admdiv.map(o).join('')}</optgroup>`
-        : L[k].map(o).join(''));
+      if (k) q('.sopt').innerHTML = nameOptions(k, '');
     };
-    q('.sopt').onchange = () => { if (q('.sopt').value) q('.sval').value = q('.sopt').value; };
+    q('.sopt').onchange = () => { // a listed name fills the value; Other empties it for typing
+      const v = q('.sopt').value;
+      if (v === NAME_OTHER) { q('.sval').value = ''; q('.sval').placeholder = 'Type the name'; q('.sval').focus(); } else if (v) q('.sval').value = v;
+    };
     q('.sname').oninput = () => { fillOpts(); relayout(); };
     const show = () => { const nw = q('.sf').value === 'new'; q('.sname').hidden = !nw; q('.scur').textContent = nw ? '' : 'Now: ' + (rows[q('.sf').value][1] || '(empty)'); fillOpts(); relayout(); };
     q('.sf').onchange = show; show();
-    if (!window.SUGGEST_LISTS) loadScript('suggest-lists.js').then(() => { if (box.isConnected) { fillOpts(); relayout(); } }).catch(() => {});
+    if (!window.SUGGEST_LISTS) loadNameLists().then(() => { if (box.isConnected) { fillOpts(); relayout(); } });
     q('.scancel').onclick = () => setTimeout(() => { box.remove(); addSuggest(p); relayout(); });
     q('.ssend').onclick = async () => {
       const nw = q('.sf').value === 'new', field = nw ? q('.sname').value.trim() : rows[q('.sf').value][0], val = q('.sval').value.trim();
@@ -1099,11 +1113,21 @@ function conMarksList() {
   const groups = [[null, items.filter(m => !folderOf(m))]].concat(folders.map(f => [f, items.filter(m => m.fid === f.id)])).filter(g => g[1].length);
   box.innerHTML = groups.map(([f, list]) => (f ? `<div class="cfold"><input type="checkbox" data-f="${f.id}"${list.every(m => con.sel.has(m.id)) ? ' checked' : ''}>${esc(f.name)} (${list.length})</div>` : '') +
     list.map(m => `<label class="citem"><input type="checkbox" data-m="${m.id}"${con.sel.has(m.id) ? ' checked' : ''}><span>${m.type === 'pin' ? '📍' : '〰️'} ${esc(m.name || '(no name)')}</span></label>` +
-      (con.sel.has(m.id) && showAttrs ? '<div class="cattr">' + fields.map(k => `<label>${esc(k)}</label><input data-a="${m.id}" data-k="${esc(k)}" value="${esc((con.attrs[m.id] || {})[k] || '')}" maxlength="300">`).join('') + '</div>' : '')).join('')).join('') +
+      (con.sel.has(m.id) && showAttrs ? '<div class="cattr">' + fields.map(k => {
+        const cur = (con.attrs[m.id] || {})[k] || '', lk = window.SUGGEST_LISTS && nameListFor(k), listed = nameInList(lk, cur);
+        const inp = hide => `<input data-a="${m.id}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${lk ? ' placeholder="Type the name"' : ''}>`;
+        return `<label>${esc(k)}</label>` + (lk ? `<div class="cpick"><select data-as="${m.id}" data-k="${esc(k)}">${nameOptions(lk, listed ? cur : cur ? NAME_OTHER : '')}</select>` + inp(!cur || listed) + '</div>' : inp(false));
+      }).join('') + '</div>' : '')).join('')).join('') +
     `<p>${con.sel.size} selected.${con.sel.size && !showAttrs ? ` Attributes can be typed for up to ${CON_MAX_ATTR_ITEMS} items at a time.` : ''}</p>`;
   box.querySelectorAll('input[data-m]').forEach(c => c.onchange = () => { c.checked ? con.sel.add(c.dataset.m) : con.sel.delete(c.dataset.m); conMarksList(); });
   box.querySelectorAll('input[data-f]').forEach(c => c.onchange = () => { items.filter(m => m.fid === c.dataset.f).forEach(m => c.checked ? con.sel.add(m.id) : con.sel.delete(m.id)); conMarksList(); });
   box.querySelectorAll('input[data-a]').forEach(i => i.oninput = () => { (con.attrs[i.dataset.a] = con.attrs[i.dataset.a] || {})[i.dataset.k] = i.value; });
+  box.querySelectorAll('select[data-as]').forEach(sel => sel.onchange = () => { // a listed name, or Other with a box to type in
+    const inp = sel.nextElementSibling, a = con.attrs[sel.dataset.as] = con.attrs[sel.dataset.as] || {};
+    if (sel.value === NAME_OTHER) { inp.hidden = false; inp.value = ''; a[sel.dataset.k] = ''; inp.focus(); }
+    else { inp.hidden = true; inp.value = sel.value; a[sel.dataset.k] = sel.value; }
+  });
+  if (!window.SUGGEST_LISTS && con.sel.size) loadNameLists().then(() => { if (window.SUGGEST_LISTS) conMarksList(); }); // then show the drop-downs
 }
 async function conSend() {
   const msg = t => { $('conmsg').textContent = t; }, layer = conLayerName(), note = $('connote').value.trim().slice(0, 1000);
