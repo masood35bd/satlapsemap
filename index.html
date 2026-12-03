@@ -871,12 +871,29 @@ function addSuggest(p) {
     box.innerHTML = `<div class="sugghd">Suggest a correction</div>` +
       `<label>Item <select class="sf">${opts}</select></label>` +
       `<div class="scur"></div><input class="sname" placeholder="Name of the item" hidden>` +
+      `<label class="soptl" hidden>Pick a name <select class="sopt"></select></label>` +
       `<label>Correct value <input class="sval" maxlength="300"></label>` +
       `<label>Note / source (optional) <textarea class="snote" rows="2" maxlength="500"></textarea></label>` +
       `<div class="sbtns"><button type="button" class="ssend">Send</button><button type="button" class="sec scancel">Cancel</button></div><div class="smsg"></div>`;
     const q = s => box.querySelector(s);
-    const show = () => { const nw = q('.sf').value === 'new'; q('.sname').hidden = !nw; q('.scur').textContent = nw ? '' : 'Now: ' + (rows[q('.sf').value][1] || '(empty)'); relayout(); };
+    // names to pick from for zone / circle / division / district / upazila items (suggest-lists.js, loaded with the form)
+    const listFor = f => { f = f.toLowerCase();
+      return /upazila|upz|thana/.test(f) ? 'upazila' : /district|\bdist\b/.test(f) ? 'district' : /circle|\bcirc\b/.test(f) ? 'circle' :
+        /zone/.test(f) ? 'zone' : /sub/.test(f) ? '' : /division|^div$/.test(f) ? 'division' : ''; };
+    const fillOpts = () => {
+      const nw = q('.sf').value === 'new', L = window.SUGGEST_LISTS, k = L && listFor(nw ? q('.sname').value : rows[q('.sf').value][0]);
+      q('.soptl').hidden = !k;
+      if (!k) return;
+      const o = v => `<option value="${esc(Array.isArray(v) ? v[0] : v)}">${esc(Array.isArray(v) ? v[0] + ' — ' + v[1] : v)}</option>`;
+      q('.sopt').innerHTML = '<option value="">— choose —</option>' + (k === 'division'
+        ? `<optgroup label="BWDB O&M divisions">${L.division.map(o).join('')}</optgroup><optgroup label="Administrative divisions">${L.admdiv.map(o).join('')}</optgroup>`
+        : L[k].map(o).join(''));
+    };
+    q('.sopt').onchange = () => { if (q('.sopt').value) q('.sval').value = q('.sopt').value; };
+    q('.sname').oninput = () => { fillOpts(); relayout(); };
+    const show = () => { const nw = q('.sf').value === 'new'; q('.sname').hidden = !nw; q('.scur').textContent = nw ? '' : 'Now: ' + (rows[q('.sf').value][1] || '(empty)'); fillOpts(); relayout(); };
     q('.sf').onchange = show; show();
+    if (!window.SUGGEST_LISTS) loadScript('suggest-lists.js').then(() => { if (box.isConnected) { fillOpts(); relayout(); } }).catch(() => {});
     q('.scancel').onclick = () => setTimeout(() => { box.remove(); addSuggest(p); relayout(); });
     q('.ssend').onclick = async () => {
       const nw = q('.sf').value === 'new', field = nw ? q('.sname').value.trim() : rows[q('.sf').value][0], val = q('.sval').value.trim();
