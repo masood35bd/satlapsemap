@@ -467,7 +467,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   </div>
   <input type="file" id="kmlfile" accept=".kml,.kmz" hidden>
   <div class="row" style="margin-top:4px">
-    <div style="flex:3;min-width:0"><label>Map title <span class="info" data-tip="Printed at the top-left of saved maps when the lat/lon border is on (see 7. Settings → Image). Leave empty for no title.">ⓘ</span></label>
+    <div style="flex:3;min-width:0"><label>Map title <span class="info" data-tip="Printed at the top-left of saved maps; move or resize it in the save preview. Leave empty for no title.">ⓘ</span></label>
       <input id="maptitle" type="text" placeholder="e.g. Beanibazar Upazila" maxlength="120"></div>
     <div style="flex:2;min-width:0"><label>Image resolution <span class="info" data-tip="Width of the saved map (JPG). Higher loads more imagery tiles and makes a bigger file. Maximum uses the sharpest imagery available for the frame (up to 8000 px).">ⓘ</span></label>
       <select id="jpgres">
@@ -527,12 +527,10 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <label class="chk" style="margin:0"><input type="radio" name="theme" value="dark"> 🌙 Dark</label>
     <label class="chk" style="margin:0"><input type="radio" name="theme" value="light"> ☀️ Light</label>
   </div>
-  <div class="subhd">Image</div>
-  <label class="chk"><input type="checkbox" id="ovexp" checked> Add map layers</label>
-  <label class="chk" style="margin-top:6px"><input type="checkbox" id="furn" checked> Add border &amp; lat/lon</label>
-  <label class="chk" style="margin-top:6px"><input type="checkbox" id="inset" checked> Add small location map</label>
-  <label class="chk" style="margin-top:6px"><input type="checkbox" id="legend" checked> Add legend <span class="info" data-tip="A key to the map layers that are switched on, drawn at the bottom-left of saved maps (needs &quot;Add map layers&quot;).">ⓘ</span></label>
+  <!-- border, location map and legend for saved maps: set in the save preview (Show on map) -->
+  <input type="checkbox" id="furn" checked hidden><input type="checkbox" id="inset" checked hidden><input type="checkbox" id="legend" checked hidden>
   <div class="subhd">Video</div>
+  <label class="chk"><input type="checkbox" id="ovexp" checked> Add map layers to saved maps and videos</label>
   <div class="row">
     <div><label>Max frames</label><input id="nf" type="number" value="24" min="2" max="80"></div>
     <div><label>Movie fps <span class="info" data-tip="Frames per second for MP4/AVI. The frame delay and transition time are kept; fps only sets how smooth the movie file is.">ⓘ</span></label><input id="fps" type="number" value="25" min="5" max="60"></div>
