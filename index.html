@@ -283,6 +283,7 @@
   #mpside { width:370px; flex:0 0 370px; background:var(--panel); color:var(--text); border-left:1px solid var(--line); padding:14px 16px; overflow-y:auto; font-size:13px; box-sizing:border-box; display:flex; flex-direction:column; gap:4px; }
   #mpside h3 { margin:0 0 4px; font-size:15px; }
   #mpside .subhd { margin-top:10px; }
+  #mpside .mpshow { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; } /* "Show on map" in two columns */
   #mpside label { display:flex; align-items:center; gap:8px; margin:3px 0; cursor:pointer; }
   #mpside label.off { opacity:.45; cursor:default; }
   #mpside input[type=checkbox] { width:auto; margin:0; }
@@ -4269,11 +4270,13 @@ document.body.insertAdjacentHTML('beforeend', `<div id="mprev" role="dialog" ari
     <div class="subhd">Map title</div>
     <input id="mptitle" type="text" maxlength="120" placeholder="No title">
     <div class="subhd">Show on map</div>
+    <div class="mpshow">
     <label><input type="checkbox" id="mp-furn"> Border &amp; lat/lon</label>
     <label><input type="checkbox" id="mp-north"> North arrow</label>
     <label><input type="checkbox" id="mp-scale"> Scale bar</label>
     <label><input type="checkbox" id="mp-inset"> Location map</label>
     <label><input type="checkbox" id="mp-legend"> Legend</label>
+    </div>
     <div id="mplbl" hidden>
       <div class="subhd">Map labels</div>
       <label><input type="checkbox" id="mp-lblshow"> Show labels</label>
