@@ -201,6 +201,9 @@
   .sgpop .cfeat { max-height:180px; overflow:auto; } .sgpop .cfeat td.nd { color:#999; } /* empty BWDB items */
   .sgpop input { width:100%; box-sizing:border-box; padding:3px 5px; font:12px system-ui,sans-serif; margin-top:4px; background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; }
   .sgpop .sbtns { flex-wrap:wrap; }
+  .pline { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin-top:6px; border-top:1px solid #ddd; padding-top:5px; }
+  .pline .pmore, .pline .sugg { margin:0; border:0; padding:0; min-width:0; } .pline .sugg { flex:1 1 auto; text-align:right; }
+  .pline .sugg:has(select) { flex-basis:100%; text-align:left; } /* the open form takes the whole width */
   .bwpop.hideblank tr.blankrow { display:none; } .pmore { font-size:12px; margin-top:3px; } /* items with no data, behind "Show more" */
   .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; } .bwpop td.nd { color:#aaa; } .bwpop span.nd, .cfeat span.nd { color:#aaa; } /* a missing part of the District / Upazila / … row */
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
@@ -888,7 +891,7 @@ function addSuggest(p) {
   if (!cloud.user) { // signed out: offer sign-in
     if (!FIREBASE_CONFIG) return;
     box.append(link('Sign in to suggest a correction', () => $('signbtn').click()));
-    pc.appendChild(box); relayout(); return;
+    (pc.querySelector('.pline') || pc).appendChild(box); relayout(); return;
   }
   box.append(link('Suggest a correction', () => {
     const opts = rows.map(([k, v], i) => `<option value="${i}">${esc(k)}</option>`).join('') + '<option value="new">Other / missing item</option>';
@@ -930,21 +933,23 @@ function addSuggest(p) {
       relayout();
     };
   }));
-  pc.appendChild(box); relayout();
+  (pc.querySelector('.pline') || pc).appendChild(box); relayout(); // beside "Show more" when there is one
 }
 map.on('popupopen', e => addSuggest(e.popup));
 // District, Upazila, Union and Village share one row in pop-ups ("—" where one is missing); after addSuggest, which reads the separate rows
-const ADMIN_ROWS = ['District', 'Upazila', 'Union', 'Village'];
+const ADMIN_ROWS = [['District', 'Upazila'], ['Union', 'Village']]; // each pair on one row
 map.on('popupopen', e => {
   const pc = e.popup.getElement() && e.popup.getElement().querySelector('.leaflet-popup-content'); if (!pc) return;
   let changed = false;
   for (const tbl of pc.querySelectorAll('table.bwpop, .cfeat table')) {
-    const trs = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && ADMIN_ROWS.includes(tr.children[0].textContent.trim()));
-    if (trs.length < 2) continue;
-    const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
-    trs[0].children[0].textContent = trs.map(tr => tr.children[0].textContent.trim()).join(' / ');
-    trs[0].children[1].className = ''; trs[0].children[1].innerHTML = trs.map(tr => val(tr) ? esc(val(tr)) : '<span class="nd">—</span>').join(' / ');
-    trs.slice(1).forEach(tr => tr.remove()); changed = true;
+    for (const pair of ADMIN_ROWS) {
+      const trs = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && pair.includes(tr.children[0].textContent.trim()));
+      if (trs.length < 2) continue;
+      const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
+      trs[0].children[0].textContent = trs.map(tr => tr.children[0].textContent.trim()).join(' / ');
+      trs[0].children[1].className = ''; trs[0].children[1].innerHTML = trs.map(tr => val(tr) ? esc(val(tr)) : '<span class="nd">—</span>').join(' / ');
+      trs.slice(1).forEach(tr => tr.remove()); changed = true;
+    }
   }
   if (changed) try { e.popup._updateLayout(); e.popup._updatePosition(); } catch (err) {}
 });
@@ -974,6 +979,8 @@ map.on('popupopen', e => {
     const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('a'), { href: '#', textContent: `Show more (${blank.length})` });
     a.onclick = ev => { ev.preventDefault(); const hide = !tbl.classList.toggle('hideblank'); a.textContent = hide ? 'Show less' : `Show more (${blank.length})`; relayout(); };
     box.appendChild(a); tbl.after(box);
+    const sg = pc.querySelector('.sugg'); // the suggestion link joins it on the same line
+    if (sg) { const line = Object.assign(document.createElement('div'), { className: 'pline' }); box.before(line); line.append(box, sg); }
   }
   relayout();
 });
