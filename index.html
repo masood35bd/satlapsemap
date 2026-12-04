@@ -1004,6 +1004,9 @@ function sugPopup(id, s) {
 const CON_LAYERS = ['BWDB structures', 'BWDB river training works', 'BWDB WL stations', 'Haor boundaries', 'Coastal polders',
   'Irrigation canals & khals', 'Embankment', 'Dredging & re-excavation', 'Canal structures', 'BD_Rivers', 'BD_Roads'];
 // attributes asked for each item sent from My placemarks, by layer (the layer's pop-up fields)
+// BWDB river training works (bank protection lines, JICA works and structures): these attributes, in this order
+const RTW_FIELDS = ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Status', 'Bank', 'Chainage',
+  'Length (m)', 'Avg dumping vol (m³/m)', 'Block / bag size', 'Design/Drawing No.'];
 const CON_FIELDS = {
   'BWDB structures': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Union', 'Village',
     'Name of River/Khal', 'No of vent', 'Height of vent', 'Width of vent', 'Diameter of vent', 'Gate Type', 'Invert level', 'Design/Drawing No.'],
@@ -2373,9 +2376,6 @@ const drawWorks = k => (x, proj, s, W, H, b) => {
   return drawLines(x, proj, s, W, H, b, extra[k].data, rv => workKind(k, rv)[1], rv => z >= workKind(k, rv)[3] ? workKind(k, rv)[2] : 0, k + 'names', '#ffffff', true);
 };
 const drawCanal = drawWorks('canal'), drawEmb = drawWorks('emb'), drawBankp = drawWorks('bankp'), drawDredge = drawWorks('dredge');
-// BWDB river training works (bank protection lines, JICA works and structures): these attributes, in this order
-const RTW_FIELDS = ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Status', 'Bank', 'Chainage',
-  'Length (m)', 'Avg dumping vol (m³/m)', 'Block / bag size', 'Design/Drawing No.'];
 const rtwLen = km => km ? Math.round(km * 1000).toLocaleString('en-US') : '';
 function rtwPopup(title, v, more, foot) { // v: { attribute: value }; more: [label, value] shown after, when filled
   const rows = RTW_FIELDS.map(k => `<tr><td>${k}</td>${v[k] ? `<td>${esc(v[k])}</td>` : '<td class="nd">—</td>'}</tr>`).join('') +
