@@ -254,6 +254,8 @@
   #marklist:empty::before { content:'Nothing yet. Add placemarks, paths or arrows in 3. Prepare Map and Export, or open a KML file.'; display:block; font-size:12px; color:var(--muted); }
   #drawhint {font-size:12px; color:var(--acc); min-height:0; margin-top:6px; }
   .mk { display:flex; gap:4px; align-items:center; margin-top:6px; font-size:12px; }
+  .mk.hi { background:rgba(45,136,240,.22); box-shadow:0 0 0 2px #2D88F0; border-radius:4px; } /* clicked on the map */
+  .pin.pinhi span { box-shadow:0 0 0 3px #2D88F0, 0 0 8px #2D88F0; }
   .mk input { width:auto; padding:4px 6px; }
   .mk input.nm { flex:1; min-width:0; }
   .mk input.wd, .mk input.fs { width:40px; padding:4px 2px 4px 5px; }
@@ -3174,8 +3176,10 @@ function addArrow(m) {
   const T = map.latLngToContainerPoint(m.pts[0]), H = map.latLngToContainerPoint(m.pts[1]), a = arrowParts(T, H, arrowHead(m));
   if (!a) return;
   const ll = p => map.containerPointToLatLng(p);
-  markGroup.addLayer(L.polyline([m.pts[0], ll(a.base)], { color: m.color, weight: m.w, opacity: 0.95, lineCap: 'butt' }));
-  markGroup.addLayer(L.polygon(a.head.map(ll), { color: '#000', weight: 1, opacity: 0.6, fillColor: m.color, fillOpacity: 1 }));
+  const hit = e => { if (drawMode) return; L.DomEvent.stopPropagation(e); highlightMark(m.id); };
+  if (m.id === hiId) markGroup.addLayer(L.polyline([m.pts[0], ll(a.base)], { color: '#2D88F0', weight: m.w + 6, opacity: 0.55, interactive: false }));
+  markGroup.addLayer(L.polyline([m.pts[0], ll(a.base)], { color: m.color, weight: m.w, opacity: 0.95, lineCap: 'butt' }).on('click', hit));
+  markGroup.addLayer(L.polygon(a.head.map(ll), { color: m.id === hiId ? '#2D88F0' : '#000', weight: m.id === hiId ? 3 : 1, opacity: 0.6, fillColor: m.color, fillOpacity: 1 }).on('click', hit));
   // caption sits against the start of the arrow, unless it has been dragged away
   if (m.name) addCapMarker(m, m.pts[0], cap => tailCapCentre({ x: 0, y: 0 }, a.ux, a.uy, cap.offsetWidth / 2, cap.offsetHeight / 2, m.cap.rot || 0));
   // drag either end to change the arrow
@@ -3197,15 +3201,17 @@ function renderMarks() {
       const cm = m.name ? addCapMarker(m, m.pts[0], cap => pinCapPos(cap.offsetWidth)) : null;
       if (cm) mk.on('drag', () => cm.setLatLng(mk.getLatLng())); // caption travels with the pin
       mk.on('dragend', () => { m.pts = [roundLL(mk.getLatLng())]; saveMarks(); refreshFrame(); });
+      mk.on('click', e => { if (drawMode) return; L.DomEvent.stopPropagation(e); highlightMark(m.id); });
+      if (m.id === hiId) setTimeout(() => mk.getElement() && mk.getElement().classList.add('pinhi'));
       markGroup.addLayer(mk);
     } else if (m.type === 'arrow') addArrow(m);
     else {
       const sel = m.id === selId;
-      const halo = sel ? L.polyline(partsOf(m), { color: '#fff', weight: m.w + 6, opacity: 0.55, interactive: false }) : null;
+      const halo = sel || m.id === hiId ? L.polyline(partsOf(m), { color: sel ? '#fff' : '#2D88F0', weight: m.w + 6, opacity: 0.55, interactive: false }) : null;
       if (halo) markGroup.addLayer(halo);
       const pl = L.polyline(partsOf(m), { color: m.color, weight: m.w, opacity: 0.95 })
         .bindTooltip(esc((m.name ? m.name + ' · ' : '') + fmtLen(markLen(m))), { sticky: true, className: 'mklabel' });
-      pl.on('click', e => { if (drawMode) return; L.DomEvent.stopPropagation(e); if (!sel) selectMark(m.id); });
+      pl.on('click', e => { if (drawMode) return; L.DomEvent.stopPropagation(e); if (!sel) highlightMark(m.id); });
       markGroup.addLayer(pl);
       if (showCap(m)) addCallout(m);
       if (sel) addNodeHandles(m, pl, halo);
@@ -3216,6 +3222,18 @@ function renderMarks() {
 // ---- editing a path: click it to select, then drag its white nodes; drag a small in-between node to add one;
 // right-click (or double-click) a node to remove it. Esc or a click on the empty map ends editing.
 let selId = null, nodeNote = '';
+let hiId = null; // the placemark, path or arrow last clicked on the map: highlighted there and in 4. My Placemarks and Paths
+function highlightMark(id) {
+  hiId = id;
+  const m = marks.find(x => x.id === id);
+  if (m) {
+    const f = folderOf(m); if (f && !f.open) { f.open = true; store('markFolders', folders); } // unfold its folder
+    const panel = document.querySelector('details.panel[data-k=marks]'); if (panel && !panel.open) panel.open = true;
+  }
+  renderMarks(); renderMarkList();
+  const row = id && document.querySelector(`#marklist .mk[data-mid="${id}"]`);
+  if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 const VTX_MAX = 600; // more nodes than this in view: ask to zoom in (thousands of handles would make the map crawl)
 const vtxIcon = L.divIcon({ className: 'vtx', iconSize: [12, 12] }), midIcon = L.divIcon({ className: 'vtxmid', iconSize: [9, 9] });
 function selectMark(id) { selId = id; nodeNote = ''; renderMarks(); renderMarkList(); hint(); }
@@ -3283,7 +3301,8 @@ function renderMarkList() {
 function markRow(m) {
   const mkEl = (tag, props) => Object.assign(document.createElement(tag), props);
   {
-    const row = mkEl('div', { className: 'mk' });
+    const row = mkEl('div', { className: 'mk' + (m.id === hiId ? ' hi' : '') });
+    row.dataset.mid = m.id;
     const col = mkEl('input', { type: 'color', value: m.color, title: 'Colour' });
     col.onchange = () => { m.color = col.value; marksChanged(); };
     const nm = mkEl('input', { className: 'nm', value: m.name || '', title: m.type === 'arrow' ? 'Caption (empty = no caption)' : 'Name', placeholder: m.type === 'pin' ? 'Placemark' : m.type === 'arrow' ? 'Arrow caption' : 'Path' });
@@ -3394,7 +3413,7 @@ $('addpin').onclick = () => startDraw('pin');
 $('addpath').onclick = () => startDraw('path');
 $('addarrow').onclick = () => startDraw('arrow');
 map.on('click', e => {
-  if (!drawMode) { if (selId) selectMark(null); return; }
+  if (!drawMode) { if (selId) selectMark(null); if (hiId) highlightMark(null); return; } // a click on bare map ends editing and highlighting
   if (drawMode === 'path') { drawPts.push(roundLL(e.latlng)); drawPreview(); return; }
   if (drawMode === 'arrow') { drawPts.push(roundLL(e.latlng)); if (drawPts.length >= 2) finishArrow(); else drawPreview(); return; }
   const n = marks.filter(m => m.type === 'pin').length + 1;
