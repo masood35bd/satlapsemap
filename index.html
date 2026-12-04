@@ -189,6 +189,8 @@
   #conmarks .cfold { font-weight:600; color:var(--muted); margin:6px 0 2px; display:flex; align-items:center; gap:5px; }
   #conmarks .citem { display:flex; align-items:center; gap:6px; margin:3px 0; color:var(--text); font-size:12.5px; }
   #conmarks .citem span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #conmarks .citem.infold { margin-left:18px; } #conmarks .cattr.infold { margin-left:40px; } /* items of a folder (sub-layer) */
+  #conmarks .cbulk { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin:2px 0 6px; } #conmarks .cbulk select { width:auto; flex:1; min-width:0; padding:3px 5px; margin:0; font-size:12px; } #conmarks .cbulk button { width:auto; margin:0; padding:3px 10px; font-size:12px; }
   #conmarks .cattr { margin:2px 0 8px 22px; display:grid; grid-template-columns:auto 1fr; gap:3px 6px; align-items:center; }
   #conmarks .cattr label { margin:0; font-size:11px; white-space:nowrap; }
   #conmarks .cattr input, #conmarks .cattr select { padding:3px 5px; font-size:12px; width:100%; margin:0; box-sizing:border-box; }
@@ -1118,7 +1120,7 @@ const CON_CHOICES = {
 const choiceOptions = (list, sel) => '<option value="">— choose —</option>' + list.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('') +
   `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type it)</option>`;
 const CON_MAX_FEATS = 5000, CON_MAX_CHARS = 4e6, CON_MAX_ATTR_ITEMS = 25;
-var con = { src: 'file', file: '', feats: [], sel: new Set(), attrs: {}, mine: null, off: null, layer: null, ctl: null, btn: null, first: false };
+var con = { src: 'file', file: '', feats: [], sel: new Set(), attrs: {}, lay: {}, newl: {}, defLayer: '', mine: null, off: null, layer: null, ctl: null, btn: null, first: false };
 // database keys can't hold . $ # [ ] /, so attribute names keep them as %XX (like kvOut); conKey reads them back
 const conField = k => String(k || '').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[%.$#[\]\/]/g, c => '%' + c.charCodeAt(0).toString(16));
 const conKey = k => { try { return decodeURIComponent(k); } catch (e) { return k; } };
@@ -1167,7 +1169,6 @@ const conBox = feats => { // [south, west, north, east]
 const conCount = feats => { const k = { pt: 0, ln: 0, pg: 0 }; feats.forEach(f => k[f.g]++); return k; };
 const conCountText = feats => { const k = conCount(feats), p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   return [k.pt && p(k.pt, 'point'), k.ln && p(k.ln, 'line'), k.pg && p(k.pg, 'area')].filter(Boolean).join(', ') || 'nothing'; };
-const conLayerName = () => $('conlayer').value === 'new' ? $('connewlayer').value.trim() : $('conlayer').value;
 function contribRender() {
   const el = $('contrib'); if (!el) return;
   const u = cloud.user;
@@ -1180,21 +1181,16 @@ function contribRender() {
     return;
   }
   if (el.dataset.uid === u.uid) return; // already built for this person
-  el.dataset.uid = u.uid; con.feats = []; con.file = ''; con.sel.clear(); con.attrs = {};
+  el.dataset.uid = u.uid; con.feats = []; con.file = ''; con.sel.clear(); con.attrs = {}; con.lay = {}; con.newl = {};
   el.innerHTML = '<p>Send placemarks, paths or areas to be added to a map layer. Each one is checked before it is added.</p>' +
-    '<div class="ctop"><div>' + // "Add to layer" and "Send from" side by side
-    '<label>Add to layer</label><select id="conlayer">' + CON_LAYERS.map(l => `<option>${esc(l)}</option>`).join('') + '<option value="new">A new layer…</option></select>' +
-    '<input id="connewlayer" placeholder="Name of the new layer" maxlength="80" hidden style="margin-top:4px">' +
-    '</div><div><label>Send from</label><div class="crad"><label><input type="radio" name="consrc" value="file" checked> KML/KMZ file</label>' +
-    '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div></div></div>' +
+    '<label>Send from</label><div class="crad"><label><input type="radio" name="consrc" value="file" checked> KML/KMZ file</label>' +
+    '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div>' +
     '<div id="confile"><button type="button" id="conpick" class="sec">Choose KML/KMZ file…</button><input type="file" id="confin" accept=".kml,.kmz" hidden><div id="confsum" class="status" style="min-height:0"></div></div>' +
     '<div id="conmarks" hidden></div>' +
     '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="What is it, and where does the data come from (survey, design drawing, field visit…)?"></textarea>' +
     '<button type="button" id="consend">Send for review</button><div id="conmsg" class="status" style="min-height:0"></div><div id="conmine"></div>';
-  $('conlayer').onchange = () => { $('connewlayer').hidden = $('conlayer').value !== 'new'; conMarksList(); };
   el.querySelectorAll('input[name=consrc]').forEach(r => r.onchange = () => {
-    con.src = r.value; $('confile').hidden = con.src !== 'file'; $('conmarks').hidden = con.src !== 'marks';
-    if (con.src === 'marks') conMarksList();
+    con.src = r.value; con.sel.clear(); $('confile').hidden = con.src !== 'file'; conItemsList();
   });
   $('conpick').onclick = () => $('confin').click();
   $('confin').onchange = async () => {
@@ -1205,64 +1201,108 @@ function contribRender() {
       const feats = conParseKml(b[0] === 0x50 && b[1] === 0x4b ? await kmzToKml(buf) : new TextDecoder().decode(buf));
       if (!feats.length) throw new Error('no placemarks, paths or areas found in it');
       con.feats = feats; con.file = file.name.slice(0, 200);
-      const keys = [...new Set(feats.flatMap(f => Object.keys(f.a)))].map(conKey);
-      $('confsum').textContent = `${file.name}: ${conCountText(feats)}.` + (keys.length ? `\nAttributes: ${keys.slice(0, 12).join(', ')}${keys.length > 12 ? ` and ${keys.length - 12} more` : ''}.` : '\nNo attributes found: add them in the description below.');
+      con.sel.clear(); feats.forEach((f, i) => con.sel.add('f' + i)); con.attrs = {}; // every item ticked to start with
+      $('confsum').textContent = `${file.name}: ${conCountText(feats)}. Untick any you don't want to send, and choose a layer for each.`;
       const [s, w, n, e] = conBox(feats); map.fitBounds([[s, w], [n, e]], { maxZoom: 16 });
     } catch (e) { con.feats = []; con.file = ''; $('confsum').textContent = 'Could not read that file: ' + e.message; }
+    conItemsList();
   };
   $('consend').onclick = conSend;
   const { fs, db } = cloud.fb;
   if (con.off) con.off();
   con.off = fs.onValue(fs.ref(db, 'contributions/' + u.uid), snap => { con.mine = snap.val() || {}; conMine(); }, () => { con.mine = null; conMine(); });
 }
-// the chooser for My placemarks & paths: tick items (or a whole folder); ticked items get boxes for the layer's attributes
-function conMarksList() {
-  const box = $('conmarks'); if (!box || box.hidden) return;
-  const items = marks.filter(m => m.type === 'pin' || m.type === 'path');
-  for (const id of [...con.sel]) if (!items.some(m => m.id === id)) con.sel.delete(id);
+// the items to send, from My placemarks & paths or from the opened KML/KMZ file: [{ id, name, g, group, item }]
+function conItems() {
+  if (con.src === 'file') return con.feats.map((f, i) => ({ id: 'f' + i, name: f.n, g: f.g, group: con.file, f }));
+  return marks.filter(m => m.type === 'pin' || m.type === 'path').map(m => ({ id: m.id, name: m.name, g: m.type === 'pin' ? 'pt' : 'ln', group: (folderOf(m) || {}).name || '', fid: m.fid, m }));
+}
+const conItemLayer = id => con.lay[id] || con.defLayer || CON_LAYERS[0];
+const conItemLayerName = id => conItemLayer(id) === 'new' ? (con.newl[id] || '').trim() : conItemLayer(id);
+// a file item's own value for a layer item, matched loosely ("DISTNAME" for District …)
+function conFileValue(f, layer, k) {
+  if (!f || !f.a) return '';
+  const want = conNorm(k), al = ((CON_ALIAS[k] || '') + ' ' + want).split(' ').filter(Boolean);
+  const hit = Object.entries(f.a).find(([key]) => al.includes(conNorm(key)));
+  return hit ? hit[1] : '';
+}
+// the chooser: tick items (or a whole folder); each ticked item has its own layer, then boxes for that layer's attributes
+function conItemsList() {
+  const box = $('conmarks'); if (!box) return;
+  const items = conItems();
+  box.hidden = con.src === 'file' && !items.length;
+  if (box.hidden) { box.innerHTML = ''; return; }
+  for (const id of [...con.sel]) if (!items.some(it => it.id === id)) con.sel.delete(id);
   if (!items.length) { box.innerHTML = '<p>You have no placemarks or paths yet. Add them in 3. Prepare Map and Export, or open a KML file there.</p>'; return; }
-  const fields = CON_FIELDS[conLayerName()] || CON_DEFAULT_FIELDS, showAttrs = con.sel.size <= CON_MAX_ATTR_ITEMS;
-  const groups = [[null, items.filter(m => !folderOf(m))]].concat(folders.map(f => [f, items.filter(m => m.fid === f.id)])).filter(g => g[1].length);
-  box.innerHTML = groups.map(([f, list]) => (f ? `<div class="cfold"><input type="checkbox" data-f="${f.id}"${list.every(m => con.sel.has(m.id)) ? ' checked' : ''}>${esc(f.name)} (${list.length})</div>` : '') +
-    list.map(m => `<label class="citem"><input type="checkbox" data-m="${m.id}"${con.sel.has(m.id) ? ' checked' : ''}><span>${m.type === 'pin' ? '📍' : '〰️'} ${esc(m.name || '(no name)')}</span></label>` +
-      (con.sel.has(m.id) && showAttrs ? '<div class="cattr">' + fields.map(k => {
-        const cur = (con.attrs[m.id] || {})[k] || '', ch = (CON_CHOICES[conLayerName()] || {})[k], lk = !ch && window.SUGGEST_LISTS && nameListFor(k);
+  const showAttrs = con.sel.size <= CON_MAX_ATTR_ITEMS, ic = { pt: '📍', ln: '〰️', pg: '▭' };
+  const layerOpts = sel => CON_LAYERS.map(l => `<option${l === sel ? ' selected' : ''}>${esc(l)}</option>`).join('') + `<option value="new"${sel === 'new' ? ' selected' : ''}>A new layer…</option>`;
+  const groups = [];
+  for (const it of items) { let g = groups.find(x => x[0] === it.group); if (!g) groups.push(g = [it.group, []]); g[1].push(it); }
+  const attrBoxes = it => {
+    const layer = conItemLayer(it.id), lname = conItemLayerName(it.id), fields = CON_FIELDS[lname] || CON_DEFAULT_FIELDS;
+    return '<div class="cattr"><label>Add to layer</label><div class="cpick"><select data-al="' + esc(it.id) + '">' + layerOpts(layer) + '</select>' +
+      `<input data-nl="${esc(it.id)}" placeholder="Name of the new layer" maxlength="80" value="${esc(con.newl[it.id] || '')}"${layer === 'new' ? '' : ' hidden'}></div>` +
+      fields.map(k => {
+        const own = (con.attrs[it.id] || {})[k], cur = own != null ? own : conFileValue(it.f, lname, k) || '';
+        const ch = (CON_CHOICES[lname] || {})[k], lk = !ch && window.SUGGEST_LISTS && nameListFor(k);
         const listed = ch ? ch.includes(cur) : nameInList(lk, cur), sel = listed ? cur : cur ? NAME_OTHER : '';
-        const inp = hide => `<input data-a="${m.id}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
-        const note = (CON_NOTES[conLayerName()] || {})[k];
-        return `<label>${esc(k)}${note ? ` <span class="info" data-tip="${esc(note)}">ⓘ</span>` : ''}</label>` + (ch || lk ? `<div class="cpick"><select data-as="${m.id}" data-k="${esc(k)}">${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
-      }).join('') + '</div>' : '')).join('')).join('') +
-    `<p>${con.sel.size} selected.${con.sel.size && !showAttrs ? ` Attributes can be typed for up to ${CON_MAX_ATTR_ITEMS} items at a time.` : ''}</p>`;
-  box.querySelectorAll('input[data-m]').forEach(c => c.onchange = () => { c.checked ? con.sel.add(c.dataset.m) : con.sel.delete(c.dataset.m); conMarksList(); });
-  box.querySelectorAll('input[data-f]').forEach(c => c.onchange = () => { items.filter(m => m.fid === c.dataset.f).forEach(m => c.checked ? con.sel.add(m.id) : con.sel.delete(m.id)); conMarksList(); });
-  box.querySelectorAll('input[data-a]').forEach(i => i.oninput = () => { (con.attrs[i.dataset.a] = con.attrs[i.dataset.a] || {})[i.dataset.k] = i.value; });
-  box.querySelectorAll('select[data-as]').forEach(sel => sel.onchange = () => { // a listed name, or Other with a box to type in
+        const inp = hide => `<input data-a="${esc(it.id)}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
+        const note = (CON_NOTES[lname] || {})[k];
+        return `<label>${esc(k)}${note ? ` <span class="info" data-tip="${esc(note)}">ⓘ</span>` : ''}</label>` +
+          (ch || lk ? `<div class="cpick"><select data-as="${esc(it.id)}" data-k="${esc(k)}">${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
+      }).join('') + '</div>';
+  };
+  box.innerHTML = `<div class="cbulk">Layer for ticked items <select id="condef">${layerOpts(con.defLayer || CON_LAYERS[0])}</select><button type="button" class="sec" id="condefgo">Apply</button></div>` +
+    groups.map(([name, list]) => (name ? `<div class="cfold"><input type="checkbox" data-f="${esc(name)}"${list.every(it => con.sel.has(it.id)) ? ' checked' : ''}>${esc(name)} (${list.length})</div>` : '') +
+      list.map(it => `<label class="citem${name ? ' infold' : ''}"><input type="checkbox" data-m="${esc(it.id)}"${con.sel.has(it.id) ? ' checked' : ''}><span>${ic[it.g] || '•'} ${esc(it.name || '(no name)')}</span></label>` +
+        (con.sel.has(it.id) && showAttrs ? attrBoxes(it).replace('class="cattr"', `class="cattr${name ? ' infold' : ''}"`) : '')).join('')).join('') +
+    `<p>${con.sel.size} selected.${con.sel.size && !showAttrs ? ` A layer and attributes can be set item by item for up to ${CON_MAX_ATTR_ITEMS} items at a time; "Layer for ticked items" sets the layer for all of them.` : ''}</p>`;
+  const q = s => box.querySelectorAll(s), byId = id => items.find(it => it.id === id);
+  q('input[data-m]').forEach(c => c.onchange = () => { c.checked ? con.sel.add(c.dataset.m) : con.sel.delete(c.dataset.m); conItemsList(); });
+  q('input[data-f]').forEach(c => c.onchange = () => { items.filter(it => it.group === c.dataset.f).forEach(it => c.checked ? con.sel.add(it.id) : con.sel.delete(it.id)); conItemsList(); });
+  q('select[data-al]').forEach(s => s.onchange = () => { con.lay[s.dataset.al] = s.value; conItemsList(); });
+  q('input[data-nl]').forEach(i => { i.oninput = () => { con.newl[i.dataset.nl] = i.value; }; i.onchange = () => conItemsList(); });
+  $('condefgo').onclick = () => { con.defLayer = $('condef').value; for (const id of con.sel) con.lay[id] = con.defLayer; conItemsList(); };
+  q('input[data-a]').forEach(i => i.oninput = () => { (con.attrs[i.dataset.a] = con.attrs[i.dataset.a] || {})[i.dataset.k] = i.value; });
+  q('select[data-as]').forEach(sel => sel.onchange = () => { // a listed name, or Other with a box to type in
     const inp = sel.nextElementSibling, a = con.attrs[sel.dataset.as] = con.attrs[sel.dataset.as] || {};
     if (sel.value === NAME_OTHER) { inp.hidden = false; inp.value = ''; a[sel.dataset.k] = ''; inp.focus(); }
     else { inp.hidden = true; inp.value = sel.value; a[sel.dataset.k] = sel.value; }
   });
-  if (!window.SUGGEST_LISTS && con.sel.size) loadNameLists().then(() => { if (window.SUGGEST_LISTS) conMarksList(); }); // then show the drop-downs
+  if (!window.SUGGEST_LISTS && con.sel.size) loadNameLists().then(() => { if (window.SUGGEST_LISTS) conItemsList(); }); // then show the drop-downs
+  void byId;
 }
+const conMarksList = conItemsList; // (older name, used when My placemarks change)
+// send: the ticked items, grouped by their layer; one contribution per layer
 async function conSend() {
-  const msg = t => { $('conmsg').textContent = t; }, layer = conLayerName(), note = $('connote').value.trim().slice(0, 1000);
-  let feats = con.feats;
-  if (con.src === 'marks') feats = marks.filter(m => con.sel.has(m.id) && (m.type === 'pin' || m.type === 'path')).map(m => {
-    const a = {}; for (const [k, v] of Object.entries(con.attrs[m.id] || {})) conSet(a, k, v);
-    return { n: (m.name || '').slice(0, 200), g: m.type === 'pin' ? 'pt' : 'ln', c: m.type === 'pin' ? [[m.pts[0]]] : partsOf(m), a };
-  });
-  if (!layer) return msg('Please name the new layer.');
-  if (!feats.length) return msg(con.src === 'file' ? 'Please choose a KML/KMZ file first.' : 'Please tick at least one placemark or path.');
+  const msg = t => { $('conmsg').textContent = t; }, note = $('connote').value.trim().slice(0, 1000);
+  const items = conItems().filter(it => con.sel.has(it.id));
+  if (!items.length) return msg(con.src === 'file' ? (con.feats.length ? 'Please tick at least one item.' : 'Please choose a KML/KMZ file first.') : 'Please tick at least one placemark or path.');
+  if (items.some(it => !conItemLayerName(it.id))) return msg('Please name the new layer for each item sent to "A new layer…".');
   if (!note) return msg('Please describe what you are sending and where the data comes from.');
-  if (feats.length > CON_MAX_FEATS) return msg(`That is ${feats.length} items; please send at most ${CON_MAX_FEATS} at a time.`);
-  if (JSON.stringify(feats).length > CON_MAX_CHARS) return msg('That is too much data to send at once (about 4 MB at most). Please split it into smaller files.');
+  if (items.length > CON_MAX_FEATS) return msg(`That is ${items.length} items; please send at most ${CON_MAX_FEATS} at a time.`);
+  const byLayer = new Map();
+  for (const it of items) {
+    const layer = conItemLayerName(it.id), a = {};
+    for (const [k, v] of Object.entries(con.attrs[it.id] || {})) conSet(a, k, v);
+    const fields = CON_FIELDS[layer] || CON_DEFAULT_FIELDS;
+    if (it.f) { for (const k of fields) if (!(conField(k) in a)) conSet(a, k, conFileValue(it.f, layer, k)); for (const [k, v] of Object.entries(it.f.a || {})) if (!(k in a)) a[k] = v; }
+    const feat = it.f ? { n: (it.f.n || '').slice(0, 200), g: it.f.g, c: it.f.c, a }
+      : { n: (it.m.name || '').slice(0, 200), g: it.m.type === 'pin' ? 'pt' : 'ln', c: it.m.type === 'pin' ? [[it.m.pts[0]]] : partsOf(it.m), a };
+    if (!byLayer.has(layer)) byLayer.set(layer, []); byLayer.get(layer).push(feat);
+  }
+  const all = [...byLayer.values()].flat();
+  if (JSON.stringify(all).length > CON_MAX_CHARS) return msg('That is too much data to send at once (about 4 MB at most). Please split it into smaller files.');
   const u = cloud.user, { fs, db } = cloud.fb;
   $('consend').disabled = true; msg('Sending…');
   try {
-    await fs.push(fs.ref(db, 'contributions/' + u.uid), { uid: u.uid, name: u.displayName || '', email: u.email || '', layer: layer.slice(0, 80), note,
+    for (const [layer, feats] of byLayer) await fs.push(fs.ref(db, 'contributions/' + u.uid), { uid: u.uid, name: u.displayName || '', email: u.email || '', layer: layer.slice(0, 80), note,
       src: con.src, file: con.src === 'file' ? con.file : '', count: feats.length, b: conBox(feats), status: 'new', at: fs.serverTimestamp(), feats });
-    msg(`Thank you! ${conCountText(feats)} sent for review.`);
+    msg(`Thank you! ${conCountText(all)} sent for review` + (byLayer.size > 1 ? `, to ${byLayer.size} layers.` : '.'));
     $('connote').value = '';
-    if (con.src === 'file') { con.feats = []; con.file = ''; $('confsum').textContent = ''; } else { con.sel.clear(); con.attrs = {}; conMarksList(); }
+    con.sel.clear(); con.attrs = {}; con.lay = {}; con.newl = {};
+    if (con.src === 'file') { con.feats = []; con.file = ''; $('confsum').textContent = ''; }
+    conItemsList();
   } catch (e) { msg('Could not send: ' + e.message + (/permission/i.test(e.message) ? ' (the database rules need updating, see sign-in-setup.md)' : '')); }
   $('consend').disabled = false;
 }
