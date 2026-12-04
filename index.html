@@ -1225,17 +1225,37 @@ function conDraw(all) {
   if (con.first && recs.length) map.fitBounds(con.layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
   con.first = false;
 }
-// attributes in the order the form asks for them (the layer's pop-up order); others after, as they came
+// attributes in the BWDB structures pop-up order (Type, Project/Scheme, Construction year, Division, Circle, Zone, District,
+// Upazila, …), whatever layer they were sent for; names are matched loosely ("PROJECT", "DIV_NAME", "Year" …).
+// Then the layer's own form items, then anything else in the order it came.
+const CON_ORDER = [['Type', 'type strtype structuretype structype datatype featuretype'], ['Project/Scheme', 'projectscheme project scheme projectname schemename prjname projname'],
+  ['Construction year', 'constructionyear year constyear yearbuilt built yrconst'], ['Division', 'division div bwdbdiv bwdbdivision omdivision onm divname'],
+  ['Circle', 'circle circ circlename circlenam omcircle'], ['Zone', 'zone zonename omzone'], ['District', 'district dist distname zila'],
+  ['Upazila', 'upazila upz thana thaname upazilaname'], ['Union', 'union unionname'], ['Village', 'village villagename mouza'],
+  ['Name of River/Khal', 'nameofriverkhal riverkhal river khal rivername khalname'], ['No of vent', 'noofvent noofvents ventno vents nosvent novent'],
+  ['Height of vent', 'heightofvent ventheight'], ['Width of vent', 'widthofvent ventwidth'], ['Diameter of vent', 'diameterofvent ventdiameter ventdia diameter'],
+  ['Gate Type', 'gatetype'], ['Invert level', 'invertlevel invert'], ['Design/Drawing No.', 'designdrawingno drawingno designno']];
+const conNorm = k => conKey(k).toLowerCase().replace(/[^a-z0-9]/g, '');
+const conRank = (layer, k) => {
+  const n = conNorm(k), i = CON_ORDER.findIndex(([, al]) => al.split(' ').includes(n)); if (i >= 0) return i;
+  const own = (CON_FIELDS[layer] || CON_DEFAULT_FIELDS).map(conNorm).indexOf(n); return own >= 0 ? 100 + own : 1e3;
+};
 function conOrder(layer, entries) {
-  const order = (CON_FIELDS[layer] || CON_DEFAULT_FIELDS).map(conField), at = k => { const i = order.indexOf(k); return i < 0 ? 1e3 : i; };
-  return entries.map((e, n) => [e, n]).sort((a, b) => at(a[0][0]) - at(b[0][0]) || a[1] - b[1]).map(x => x[0]);
+  return entries.map((e, n) => [e, n, conRank(layer, e[0])]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(x => x[0]);
+}
+function conAttrRows(layer, a) {
+  const entries = conOrder(layer, Object.entries(a)), tr = (k, v) => `<tr><td>${esc(k)}</td>${v ? `<td>${esc(v)}</td>` : '<td class="nd">—</td>'}</tr>`;
+  if (layer !== 'BWDB structures') return entries.filter(e => e[1]).map(([k, v]) => tr(conKey(k), v)).join('');
+  const got = new Map(entries.map(e => [conRank(layer, e[0]), e])); // BWDB items by their place in CON_ORDER
+  return CON_ORDER.map(([label], i) => got.has(i) ? tr(conKey(got.get(i)[0]), got.get(i)[1]) : tr(label, '')).join('') +
+    entries.filter(e => conRank(layer, e[0]) >= CON_ORDER.length && e[1]).map(([k, v]) => tr(conKey(k), v)).join('');
 }
 function conPopup(uid, id, r, i) {
   const f = r.feats[i] || {}, d = document.createElement('div'); d.className = 'sgpop';
   const row = (k, v) => v ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
   const ST = { new: 'Waiting for review', added: 'Added', rejected: 'Not added' };
   d.innerHTML = `<b>${esc(f.n || '(no name)')}</b><div class="sgsub">For ${esc(r.layer || '')} · item ${i + 1} of ${r.feats.length}</div>` +
-    '<div class="cfeat"><table>' + conOrder(r.layer, Object.entries(f.a || {})).map(([k, v]) => row(esc(conKey(k)), esc(v))).join('') + '</table></div>' +
+    '<div class="cfeat"><table>' + conAttrRows(r.layer, f.a || {}) + '</table></div>' +
     '<table>' + row('Status', ST[r.status] || ST.new) + row('Description', esc(r.note || '')) + row('File', esc(r.file || '')) +
     row('From', esc(r.name || '') + (r.email ? ' &lt;' + esc(r.email) + '&gt;' : '')) + row('Sent', r.at ? esc(new Date(r.at).toLocaleString()) : '') +
     row('Items', conCountText(r.feats)) + '</table>' +
