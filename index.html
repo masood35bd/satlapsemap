@@ -196,6 +196,9 @@
   #conmine .cmine { border-top:1px solid var(--line); padding:6px 0; font-size:12px; }
   #conmine .cmine b { color:var(--text); font-weight:600; }
   #conmine .cst { display:inline-block; padding:0 6px; border-radius:8px; font-size:11px; margin-left:4px; }
+  #conall .conitem .fn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #conall .cdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  #conall .mk.hi { background:rgba(45,136,240,.22); box-shadow:0 0 0 2px #2D88F0; border-radius:4px; }
   .cst.new { background:#ff7a00; color:#000; } .cst.added { background:#2e7d32; color:#fff; } .cst.rejected { background:#777; color:#fff; }
   #conmine button { width:auto; margin:4px 6px 0 0; padding:3px 10px; font-size:11.5px; }
   .conbtn a { color:#2e7d32; }
@@ -498,6 +501,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   <!-- signed-in users send KML/KMZ files or their own placemarks to be added to a map layer (filled by contribRender) -->
   <details class="panel" data-k="contrib" open><summary>5. Contribute to map layers</summary>
   <div id="contrib"></div>
+  <div id="conall"></div><!-- owner only: every contribution, listed like 4. My Placemarks and Paths -->
   </details>
 
   <details class="panel" data-k="timelapse" open><summary>6. Timelapse &amp; export</summary>
@@ -981,8 +985,8 @@ map.on('popupopen', e => {
     const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.children[1].classList.contains('nd') || /^[\s—,]+$/.test(tr.children[1].textContent)));
     if (!blank.length || pc.querySelector('.pmore')) continue;
     blank.forEach(tr => tr.classList.add('blankrow')); tbl.classList.add('hideblank');
-    const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('button'), { type: 'button', textContent: `Show more (${blank.length})` });
-    a.onclick = ev => { ev.preventDefault(); const hide = !tbl.classList.toggle('hideblank'); a.textContent = hide ? 'Show less' : `Show more (${blank.length})`; relayout(); };
+    const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Show more' });
+    a.onclick = ev => { ev.preventDefault(); const hide = !tbl.classList.toggle('hideblank'); a.textContent = hide ? 'Show less' : 'Show more'; relayout(); };
     box.appendChild(a); tbl.after(box);
     const sg = pc.querySelector('.sugg'); // the suggestion link joins it on the same line
     if (sg) { const line = Object.assign(document.createElement('div'), { className: 'pline' }); box.before(line); line.append(box, sg); }
@@ -1294,6 +1298,52 @@ function conOwner(ok) {
     con.ctl = new Ctl().addTo(map);
   }
   if (!ok && con.ctl) { conStop(); con.ctl.remove(); con.ctl = null; }
+  conListen(ok);
+}
+// owner: listen to all contributions for the list in 5.; the map layer draws from the same data
+function conListen(ok) {
+  if (!ok) { if (con.offList) con.offList(); con.offList = null; con.all = null; conList(); return; }
+  if (con.offList || !cloud.fb) return;
+  const { fs, db } = cloud.fb;
+  con.offList = fs.onValue(fs.ref(db, 'contributions'), snap => { con.all = snap.val() || {}; conList(); if (con.layer) conDraw(con.all); },
+    e => { con.offList = null; $('conall').innerHTML = `<p class="small">Could not read contributions: ${esc(e.message)}</p>`; });
+}
+const conRecs = all => { const recs = [];
+  for (const [uid, byId] of Object.entries(all || {})) for (const [id, r] of Object.entries(byId || {})) if (r && Array.isArray(r.feats)) recs.push([uid, id, r]);
+  return recs; };
+// the list: one row per contribution (newest first), unfolding to its items; ⌖ shows it on the map, a click on the map highlights its row
+function conList() {
+  const el = $('conall'); if (!el) return;
+  if (!isOwner || !con.all) { el.innerHTML = ''; return; }
+  const recs = conRecs(con.all).sort((a, b) => (b[2].at || 0) - (a[2].at || 0));
+  con.open = con.open || new Set();
+  const ST = { new: 'Waiting', added: 'Added', rejected: 'Not added' }, ic = { pt: '📍', ln: '〰️', pg: '▭' };
+  const fresh = recs.filter(x => (x[2].status || 'new') === 'new').length;
+  el.innerHTML = '<div class="subhd">All contributions</div>' + (recs.length ? `<p class="small">${recs.length} sent, ${fresh} waiting for review.</p>` : '<p class="small">None yet.</p>') +
+    recs.map(([uid, id, r]) => {
+      const k = uid + '/' + id, open = con.open.has(k), st = r.status || 'new';
+      return `<div class="mk mkf conrow${con.hi && con.hi.startsWith(k + '#') ? ' hi' : ''}" data-k="${esc(k)}"><button type="button" data-tg>${open ? '▾' : '▸'}</button>` +
+        `<span class="fn" title="${esc((r.layer || '') + ' · ' + (r.name || ''))}"><span class="cdot" style="background:${CON_COLOR[st] || CON_COLOR.new}"></span>${esc(r.layer || 'Contribution')} · ${esc(r.name || 'user')}</span>` +
+        `<span class="len">${r.count || r.feats.length} · ${ST[st] || ST.new}${r.at ? ' · ' + new Date(r.at).toLocaleDateString() : ''}</span><button type="button" data-go title="Show on map">⌖</button></div>` +
+        (open ? '<div class="mkin">' + r.feats.map((f, i) => f ? `<div class="mk conitem${con.hi === k + '#' + i ? ' hi' : ''}" data-k="${esc(k)}" data-i="${i}"><span class="fn">${ic[f.g] || '•'} ${esc(f.n || '(no name)')}</span>` +
+          `<button type="button" data-goi title="Show on map and open its details">⌖</button></div>` : '').join('') + '</div>' : '');
+    }).join('');
+  const rec = k => recs.find(([u, i]) => u + '/' + i === k);
+  el.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.parentElement.dataset.k; con.open.has(k) ? con.open.delete(k) : con.open.add(k); conList(); });
+  el.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => { const x = rec(b.parentElement.dataset.k); if (!x) return; await conShowLayer();
+    const r = x[2]; if (r.b) map.fitBounds([[r.b[0], r.b[1]], [r.b[2], r.b[3]]], { maxZoom: 16, padding: [40, 40] }); });
+  el.querySelectorAll('[data-goi]').forEach(b => b.onclick = async () => { const row = b.parentElement, k = row.dataset.k + '#' + row.dataset.i; await conShowLayer();
+    const lay = con.lays && con.lays.get(k); if (!lay) return;
+    if (lay.getBounds) map.fitBounds(lay.getBounds(), { maxZoom: 17, padding: [60, 60] }); else map.setView(lay.getLatLng(), Math.max(map.getZoom(), 16));
+    lay.openPopup(); conHi(k); });
+}
+const conShowLayer = async () => { if (!con.layer) await conToggle(); }; // the list's ⌖ turns the map layer on
+function conHi(k) { // highlight a contribution's row (and unfold it) after a click on the map
+  con.hi = k; const rk = k.split('#')[0]; con.open = con.open || new Set(); con.open.add(rk);
+  const panel = document.querySelector('details.panel[data-k=contrib]'); if (panel && !panel.open) panel.open = true;
+  conList();
+  const row = document.querySelector(`#conall .conitem.hi`) || document.querySelector(`#conall .conrow.hi`);
+  if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function conStop() {
   if (con.offAll) con.offAll(); con.offAll = null;
@@ -1305,15 +1355,15 @@ async function conToggle() {
   const { fs, db } = await cloudLoad();
   con.layer = L.featureGroup().addTo(map); con.btn.classList.add('on'); con.first = true;
   setStatus('Loading contributions…');
+  if (con.all) { conDraw(con.all); return; } // the list's subscription already has them
   con.offAll = fs.onValue(fs.ref(db, 'contributions'), snap => conDraw(snap.val() || {}),
     e => { conStop(); setStatus('Could not read contributions: ' + e.message + ' (check the database rules)'); });
 }
 const CON_COLOR = { new: '#ff7a00', added: '#2e7d32', rejected: '#888' };
 function conDraw(all) {
   if (!con.layer) return;
-  con.layer.clearLayers();
-  const recs = [];
-  for (const [uid, byId] of Object.entries(all)) for (const [id, r] of Object.entries(byId || {})) if (r && Array.isArray(r.feats)) recs.push([uid, id, r]);
+  con.layer.clearLayers(); con.lays = new Map();
+  const recs = conRecs(all);
   recs.sort((a, b) => (a[2].status === 'new') - (b[2].status === 'new')); // waiting ones drawn last, on top
   let fresh = 0;
   for (const [uid, id, r] of recs) {
@@ -1323,6 +1373,7 @@ function conDraw(all) {
       const lay = f.g === 'pt' ? L.circleMarker(f.c[0][0], { radius: 7, weight: 2, color: '#fff', fillColor: col, fillOpacity: .95 })
         : f.g === 'pg' ? L.polygon(f.c, { color: col, weight: 3, fillOpacity: .15 }) : L.polyline(f.c, { color: col, weight: 4 });
       lay.bindTooltip(esc(f.n || r.layer || 'Contribution')).bindPopup(() => conPopup(uid, id, r, i), { maxWidth: 340 }).addTo(con.layer);
+      const key = uid + '/' + id + '#' + i; con.lays.set(key, lay); lay.on('click', () => conHi(key)); // its row in 5. lights up
     });
   }
   con.btn.querySelector('.sugn').textContent = fresh || '';
