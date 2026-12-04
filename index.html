@@ -1007,6 +1007,8 @@ const CON_LAYERS = ['BWDB structures', 'BWDB river training works', 'BWDB WL sta
 const CON_FIELDS = {
   'BWDB structures': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Union', 'Village',
     'Name of River/Khal', 'No of vent', 'Height of vent', 'Width of vent', 'Diameter of vent', 'Gate Type', 'Invert level', 'Design/Drawing No.'],
+  'BWDB river training works': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila',
+    'Name of River/Khal', 'Status', 'Bank', 'Chainage', 'Length (m)', 'Avg dumping vol (m³/m)', 'Block / bag size', 'Design/Drawing No.'],
   'BWDB WL stations': ['Station ID', 'River', 'Status', 'Gauge type', 'Division', 'Remarks'],
   'Coastal polders': ['Polder', 'Division', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Remarks']
 };
@@ -1240,8 +1242,15 @@ const conRank = (layer, k) => {
   const n = conNorm(k), i = CON_ORDER.findIndex(([, al]) => al.split(' ').includes(n)); if (i >= 0) return i;
   const own = (CON_FIELDS[layer] || CON_DEFAULT_FIELDS).map(conNorm).indexOf(n); return own >= 0 ? 100 + own : 1e3;
 };
+// a layer with its own form list (other than BWDB structures, whose list is CON_ORDER) keeps that list's order first
+const conRankOwn = (layer, k) => {
+  const f = layer !== 'BWDB structures' && CON_FIELDS[layer]; if (!f) return conRank(layer, k);
+  const n = conNorm(k), i = CON_ORDER.findIndex(([, al]) => al.split(' ').includes(n));
+  const own = f.map(conNorm).indexOf(i >= 0 ? conNorm(CON_ORDER[i][0]) : n);
+  return own >= 0 ? own : i >= 0 ? 100 + i : 1e3;
+};
 function conOrder(layer, entries) {
-  return entries.map((e, n) => [e, n, conRank(layer, e[0])]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(x => x[0]);
+  return entries.map((e, n) => [e, n, conRankOwn(layer, e[0])]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(x => x[0]);
 }
 function conAttrRows(layer, a) {
   const entries = conOrder(layer, Object.entries(a)), tr = (k, v) => `<tr><td>${esc(k)}</td>${v ? `<td>${esc(v)}</td>` : '<td class="nd">—</td>'}</tr>`;
