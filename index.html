@@ -937,7 +937,8 @@ function addSuggest(p) {
 }
 map.on('popupopen', e => addSuggest(e.popup));
 // District, Upazila, Union and Village share one row in pop-ups ("—" where one is missing); after addSuggest, which reads the separate rows
-const ADMIN_ROWS = [['District', 'Upazila'], ['Union', 'Village']]; // each pair on one row
+const ADMIN_ROWS = [['District', 'Upazila'], ['Union', 'Village'], ['Height of vent', 'Width of vent']]; // each pair on one row
+const PAIR_NAME = { 'Height of vent': 'Vent height, width' }; // a shorter name for a pair's row (else the names joined)
 map.on('popupopen', e => {
   const pc = e.popup.getElement() && e.popup.getElement().querySelector('.leaflet-popup-content'); if (!pc) return;
   let changed = false;
@@ -946,8 +947,8 @@ map.on('popupopen', e => {
       const trs = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && pair.includes(tr.children[0].textContent.trim()));
       if (trs.length < 2) continue;
       const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
-      trs[0].children[0].textContent = trs.map(tr => tr.children[0].textContent.trim()).join(' / ');
-      trs[0].children[1].className = ''; trs[0].children[1].innerHTML = trs.map(tr => val(tr) ? esc(val(tr)) : '<span class="nd">—</span>').join(' / ');
+      trs[0].children[0].textContent = trs.length === pair.length && PAIR_NAME[pair[0]] || trs.map(tr => tr.children[0].textContent.trim()).join(', ');
+      trs[0].children[1].className = ''; trs[0].children[1].innerHTML = trs.map(tr => val(tr) ? esc(val(tr)) : '<span class="nd">—</span>').join(', ');
       trs.slice(1).forEach(tr => tr.remove()); changed = true;
     }
   }
@@ -965,15 +966,15 @@ map.on('popupopen', e => {
     if (om.length >= 2) {
       const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
       const vals = om.map(val);
-      om[0].children[0].textContent = om.map(lab).join(' / ');
+      om[0].children[0].textContent = om.map(lab).join(', ');
       om[0].children[1].className = vals.some(Boolean) ? '' : 'nd';
-      om[0].children[1].innerHTML = vals.some(Boolean) ? vals.map(v => v ? esc(v) : '<span class="nd">—</span>').join(' / ') : '—';
+      om[0].children[1].innerHTML = vals.some(Boolean) ? vals.map(v => v ? esc(v) : '<span class="nd">—</span>').join(', ') : '—';
       om.slice(1).forEach(tr => tr.remove());
       const design = rows.find(tr => /^Design\/Drawing No/.test(lab(tr)));
       if (design) design.after(om[0]);
     }
     // a row with no data: its value is "—" (or only "—" parts, as in "District / Upazila: — / —")
-    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.children[1].classList.contains('nd') || /^[\s—\/]+$/.test(tr.children[1].textContent)));
+    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.children[1].classList.contains('nd') || /^[\s—,]+$/.test(tr.children[1].textContent)));
     if (!blank.length || pc.querySelector('.pmore')) continue;
     blank.forEach(tr => tr.classList.add('blankrow')); tbl.classList.add('hideblank');
     const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('a'), { href: '#', textContent: `Show more (${blank.length})` });
