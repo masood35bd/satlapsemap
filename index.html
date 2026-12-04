@@ -1007,10 +1007,17 @@ const CON_LAYERS = ['BWDB structures', 'BWDB river training works', 'BWDB WL sta
 const CON_FIELDS = {
   'BWDB structures': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Union', 'Village',
     'Name of River/Khal', 'No of vent', 'Height of vent', 'Width of vent', 'Diameter of vent', 'Gate Type', 'Invert level', 'Design/Drawing No.'],
+  'BWDB river training works': RTW_FIELDS,
   'BWDB WL stations': ['Station ID', 'River', 'Status', 'Gauge type', 'Division', 'Remarks'],
   'Coastal polders': ['Polder', 'Division', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Remarks']
 };
 const CON_DEFAULT_FIELDS = ['Type', 'Year', 'Division', 'District', 'Upazila', 'Description'];
+// fixed choices for some items, by layer (each with "Other" to type something else)
+const CON_CHOICES = { 'BWDB river training works': {
+  Type: ['Revetment / bank protection', 'Town protection', 'Hard point', 'Spur', 'Groyne', 'Crossbar', 'Closure dam'],
+  Status: ['Existing', 'New', 'Proposed', 'Under construction'], Bank: ['Left', 'Right'] } };
+const choiceOptions = (list, sel) => '<option value="">— choose —</option>' + list.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('') +
+  `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type it)</option>`;
 const CON_MAX_FEATS = 5000, CON_MAX_CHARS = 4e6, CON_MAX_ATTR_ITEMS = 25;
 var con = { src: 'file', file: '', feats: [], sel: new Set(), attrs: {}, mine: null, off: null, layer: null, ctl: null, btn: null, first: false };
 // database keys can't hold . $ # [ ] /, so attribute names keep them as %XX (like kvOut); conKey reads them back
@@ -1119,9 +1126,10 @@ function conMarksList() {
   box.innerHTML = groups.map(([f, list]) => (f ? `<div class="cfold"><input type="checkbox" data-f="${f.id}"${list.every(m => con.sel.has(m.id)) ? ' checked' : ''}>${esc(f.name)} (${list.length})</div>` : '') +
     list.map(m => `<label class="citem"><input type="checkbox" data-m="${m.id}"${con.sel.has(m.id) ? ' checked' : ''}><span>${m.type === 'pin' ? '📍' : '〰️'} ${esc(m.name || '(no name)')}</span></label>` +
       (con.sel.has(m.id) && showAttrs ? '<div class="cattr">' + fields.map(k => {
-        const cur = (con.attrs[m.id] || {})[k] || '', lk = window.SUGGEST_LISTS && nameListFor(k), listed = nameInList(lk, cur);
-        const inp = hide => `<input data-a="${m.id}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${lk ? ' placeholder="Type the name"' : ''}>`;
-        return `<label>${esc(k)}</label>` + (lk ? `<div class="cpick"><select data-as="${m.id}" data-k="${esc(k)}">${nameOptions(lk, listed ? cur : cur ? NAME_OTHER : '')}</select>` + inp(!cur || listed) + '</div>' : inp(false));
+        const cur = (con.attrs[m.id] || {})[k] || '', ch = (CON_CHOICES[conLayerName()] || {})[k], lk = !ch && window.SUGGEST_LISTS && nameListFor(k);
+        const listed = ch ? ch.includes(cur) : nameInList(lk, cur), sel = listed ? cur : cur ? NAME_OTHER : '';
+        const inp = hide => `<input data-a="${m.id}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
+        return `<label>${esc(k)}</label>` + (ch || lk ? `<div class="cpick"><select data-as="${m.id}" data-k="${esc(k)}">${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
       }).join('') + '</div>' : '')).join('')).join('') +
     `<p>${con.sel.size} selected.${con.sel.size && !showAttrs ? ` Attributes can be typed for up to ${CON_MAX_ATTR_ITEMS} items at a time.` : ''}</p>`;
   box.querySelectorAll('input[data-m]').forEach(c => c.onchange = () => { c.checked ? con.sel.add(c.dataset.m) : con.sel.delete(c.dataset.m); conMarksList(); });
@@ -1235,9 +1243,17 @@ const CON_ORDER = [['Type', 'type strtype structuretype structype datatype featu
   ['Name of River/Khal', 'nameofriverkhal riverkhal river khal rivername khalname'], ['No of vent', 'noofvent noofvents ventno vents nosvent novent'],
   ['Height of vent', 'heightofvent ventheight'], ['Width of vent', 'widthofvent ventwidth'], ['Diameter of vent', 'diameterofvent ventdiameter ventdia diameter'],
   ['Gate Type', 'gatetype'], ['Invert level', 'invertlevel invert'], ['Design/Drawing No.', 'designdrawingno drawingno designno']];
+// river training works: its own list, sharing the BWDB spellings for the common items
+const conAl = label => (CON_ORDER.find(o => o[0] === label) || [label, ''])[1];
+const CON_ORDER_RTW = [['Type', conAl('Type') + ' worktype kind'], ['Project/Scheme', conAl('Project/Scheme')], ['Construction year', conAl('Construction year')],
+  ['Division', conAl('Division')], ['Circle', conAl('Circle')], ['Zone', conAl('Zone')], ['District', conAl('District')], ['Upazila', conAl('Upazila')],
+  ['Status', 'status st'], ['Bank', 'bank side'], ['Chainage', 'chainage ch chng'], ['Length (m)', 'lengthm length len lengthkm'],
+  ['Avg dumping vol (m³/m)', 'avgdumpingvolm3m avgdumpingvol avgdumpingvolume dumpingvol dumpingvolume'], ['Block / bag size', 'blockbagsize blocksize bagsize'],
+  ['Design/Drawing No.', conAl('Design/Drawing No.')]];
+const CON_ORDERS = { 'BWDB structures': CON_ORDER, 'BWDB river training works': CON_ORDER_RTW }; // layers listed in full, blanks as "—"
 const conNorm = k => conKey(k).toLowerCase().replace(/[^a-z0-9]/g, '');
 const conRank = (layer, k) => {
-  const n = conNorm(k), i = CON_ORDER.findIndex(([, al]) => al.split(' ').includes(n)); if (i >= 0) return i;
+  const O = CON_ORDERS[layer] || CON_ORDER, n = conNorm(k), i = O.findIndex(([label, al]) => conNorm(label) === n || al.split(' ').includes(n)); if (i >= 0) return i;
   const own = (CON_FIELDS[layer] || CON_DEFAULT_FIELDS).map(conNorm).indexOf(n); return own >= 0 ? 100 + own : 1e3;
 };
 function conOrder(layer, entries) {
@@ -1245,10 +1261,11 @@ function conOrder(layer, entries) {
 }
 function conAttrRows(layer, a) {
   const entries = conOrder(layer, Object.entries(a)), tr = (k, v) => `<tr><td>${esc(k)}</td>${v ? `<td>${esc(v)}</td>` : '<td class="nd">—</td>'}</tr>`;
-  if (layer !== 'BWDB structures') return entries.filter(e => e[1]).map(([k, v]) => tr(conKey(k), v)).join('');
-  const got = new Map(entries.map(e => [conRank(layer, e[0]), e])); // BWDB items by their place in CON_ORDER
-  return CON_ORDER.map(([label], i) => got.has(i) ? tr(conKey(got.get(i)[0]), got.get(i)[1]) : tr(label, '')).join('') +
-    entries.filter(e => conRank(layer, e[0]) >= CON_ORDER.length && e[1]).map(([k, v]) => tr(conKey(k), v)).join('');
+  const O = CON_ORDERS[layer];
+  if (!O) return entries.filter(e => e[1]).map(([k, v]) => tr(conKey(k), v)).join('');
+  const got = new Map(entries.map(e => [conRank(layer, e[0]), e])); // the layer's items by their place in its list
+  return O.map(([label], i) => got.has(i) ? tr(conKey(got.get(i)[0]), got.get(i)[1]) : tr(label, '')).join('') +
+    entries.filter(e => conRank(layer, e[0]) >= O.length && e[1]).map(([k, v]) => tr(conKey(k), v)).join('');
 }
 function conPopup(uid, id, r, i) {
   const f = r.feats[i] || {}, d = document.createElement('div'); d.className = 'sgpop';
@@ -2356,8 +2373,20 @@ const drawWorks = k => (x, proj, s, W, H, b) => {
   return drawLines(x, proj, s, W, H, b, extra[k].data, rv => workKind(k, rv)[1], rv => z >= workKind(k, rv)[3] ? workKind(k, rv)[2] : 0, k + 'names', '#ffffff', true);
 };
 const drawCanal = drawWorks('canal'), drawEmb = drawWorks('emb'), drawBankp = drawWorks('bankp'), drawDredge = drawWorks('dredge');
+// BWDB river training works (bank protection lines, JICA works and structures): these attributes, in this order
+const RTW_FIELDS = ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Status', 'Bank', 'Chainage',
+  'Length (m)', 'Avg dumping vol (m³/m)', 'Block / bag size', 'Design/Drawing No.'];
+const rtwLen = km => km ? Math.round(km * 1000).toLocaleString('en-US') : '';
+function rtwPopup(title, v, more, foot) { // v: { attribute: value }; more: [label, value] shown after, when filled
+  const rows = RTW_FIELDS.map(k => `<tr><td>${k}</td>${v[k] ? `<td>${esc(v[k])}</td>` : '<td class="nd">—</td>'}</tr>`).join('') +
+    more.filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
+  return `<b>${esc(title)}</b><table class="bwpop">${rows}${foot}</table>`;
+}
 function workPopup(k, rv) {
   const K = workKind(k, rv);
+  if (k === 'bankp') return rtwPopup(rv.n || K[0], { Type: K[0] + (rv.wt ? ' – ' + rv.wt : ''), 'Project/Scheme': [rv.prj, rv.pno && 'no. ' + rv.pno].filter(Boolean).join(', '),
+    Status: rv.st, Chainage: rv.ch, 'Length (m)': rtwLen(rv.km) }, [['Polder', rv.pol], ['Description', rv.ds], ['Remarks', rv.rem]],
+    '<tr><td>Layer</td><td>BWDB river training works</td></tr>');
   const rows = [['Type', K[0]], ['Work', rv.wt], ['Status', rv.st], ['Polder', rv.pol], ['Chainage', rv.ch], ['Project', rv.prj], ['Project no.', rv.pno],
     ['Description', rv.ds], ['Remarks', rv.rem], ['Length (this line)', rv.km ? fmtLen(rv.km * 1000) : '']]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
@@ -2483,6 +2512,8 @@ function drawJica(x, proj, s, W, H, b, emb = false) { // returns [{ rv, sp }] li
   return shown;
 }
 function jicaPopup(rv) {
+  if (rv.k !== 'emb') return rtwPopup(rv.n || 'River training work', { Type: (JICA_KIND[rv.k] || JICA_KIND.rev)[1], Status: rv.st, 'Length (m)': rtwLen(rv.km) }, [],
+    '<tr><td>Layer</td><td>BWDB river training works</td></tr><tr><td>Source</td><td>JICA</td></tr>');
   const rows = [['Type', (JICA_KIND[rv.k] || JICA_KIND.rev)[1]], ['Status', rv.st], ['Length (this line)', rv.km ? fmtLen(rv.km * 1000) : '']]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
   return `<b>${esc(rv.n || 'JICA work')}</b><table class="bwpop">${rows}<tr><td>Source</td><td>JICA</td></tr></table>`;
@@ -2502,8 +2533,8 @@ function drawJicaPt(x, proj, s, W, H, b) { // orange diamonds; returns drawn poi
   return pts;
 }
 function jicaPtPopup(d) {
-  const rows = [['Type', d[3]], ['Status', d[4]]].filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(d[2] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Source</td><td>JICA</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr></table>`;
+  return rtwPopup(d[2] || 'Structure', { Type: d[3], Status: d[4] }, [],
+    `<tr><td>Layer</td><td>BWDB river training works</td></tr><tr><td>Source</td><td>JICA</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr>`);
 }
 function nearRiver(e, shown) { // river whose line passes within 6 px of the click
   const px = e.containerPoint.x, py = e.containerPoint.y; let best = null, bd = 36;
