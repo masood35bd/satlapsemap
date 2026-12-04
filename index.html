@@ -182,6 +182,7 @@
   /* 5. Contribute to map layers (sidebar) and the owner's review of contributions on the map */
   #contrib p { margin:4px 0; font-size:12px; color:var(--muted); }
   #contrib textarea { width:100%; padding:8px; border-radius:6px; border:1px solid var(--line); background:var(--field); color:var(--text); font:inherit; resize:vertical; }
+  #contrib .ctop { display:flex; gap:10px; align-items:flex-start; } #contrib .ctop > div { flex:1 1 0; min-width:0; } #contrib .ctop .crad { flex-direction:column; gap:0; }
   #contrib .crad { display:flex; gap:14px; flex-wrap:wrap; } #contrib .crad label { display:flex; align-items:center; gap:5px; margin:2px 0; color:var(--text); font-size:12.5px; }
   #contrib input[type=radio], #contrib input[type=checkbox] { width:auto; margin:0; }
   #conmarks { max-height:340px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:4px 6px; margin-top:6px; font-size:12.5px; }
@@ -204,6 +205,7 @@
   .pline { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin-top:6px; border-top:1px solid #ddd; padding-top:5px; }
   .pline .pmore, .pline .sugg { margin:0; border:0; padding:0; min-width:0; } .pline .sugg { flex:1 1 auto; text-align:right; }
   .pline .sugg:has(select) { flex-basis:100%; text-align:left; } /* the open form takes the whole width */
+  .pline button { width:auto; margin:0; padding:4px 12px; font-size:12px; } /* Show more and Suggest: small buttons like Send */
   .bwpop.hideblank tr.blankrow { display:none; } .pmore { font-size:12px; margin-top:3px; } /* items with no data, behind "Show more" */
   .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; } .bwpop td.nd { color:#aaa; } .bwpop span.nd, .cfeat span.nd { color:#aaa; } /* a missing part of the District / Upazila / … row */
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
@@ -887,7 +889,7 @@ function addSuggest(p) {
     .filter(r => r.length === 2 && r[0] && r[0] !== 'Lat, lon');
   const box = document.createElement('div'); box.className = 'sugg';
   const relayout = () => { try { p._updateLayout(); p._updatePosition(); p._adjustPan(); } catch (e) {} };
-  const link = (text, fn) => { const a = Object.assign(document.createElement('a'), { href: '#', textContent: text }); a.onclick = e => { e.preventDefault(); setTimeout(fn); }; return a; }; // after the click: Leaflet must still find the link inside the pop-up, or it closes it
+  const link = (text, fn) => { const a = Object.assign(document.createElement('button'), { type: 'button', textContent: text }); a.onclick = e => { e.preventDefault(); setTimeout(fn); }; return a; }; // after the click: Leaflet must still find the link inside the pop-up, or it closes it
   if (!cloud.user) { // signed out: offer sign-in
     if (!FIREBASE_CONFIG) return;
     box.append(link('Sign in to suggest a correction', () => $('signbtn').click()));
@@ -977,7 +979,7 @@ map.on('popupopen', e => {
     const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.children[1].classList.contains('nd') || /^[\s—,]+$/.test(tr.children[1].textContent)));
     if (!blank.length || pc.querySelector('.pmore')) continue;
     blank.forEach(tr => tr.classList.add('blankrow')); tbl.classList.add('hideblank');
-    const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('a'), { href: '#', textContent: `Show more (${blank.length})` });
+    const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('button'), { type: 'button', textContent: `Show more (${blank.length})` });
     a.onclick = ev => { ev.preventDefault(); const hide = !tbl.classList.toggle('hideblank'); a.textContent = hide ? 'Show less' : `Show more (${blank.length})`; relayout(); };
     box.appendChild(a); tbl.after(box);
     const sg = pc.querySelector('.sugg'); // the suggestion link joins it on the same line
@@ -1174,10 +1176,11 @@ function contribRender() {
   if (el.dataset.uid === u.uid) return; // already built for this person
   el.dataset.uid = u.uid; con.feats = []; con.file = ''; con.sel.clear(); con.attrs = {};
   el.innerHTML = '<p>Send placemarks, paths or areas to be added to a map layer. Each one is checked before it is added.</p>' +
+    '<div class="ctop"><div>' + // "Add to layer" and "Send from" side by side
     '<label>Add to layer</label><select id="conlayer">' + CON_LAYERS.map(l => `<option>${esc(l)}</option>`).join('') + '<option value="new">A new layer…</option></select>' +
     '<input id="connewlayer" placeholder="Name of the new layer" maxlength="80" hidden style="margin-top:4px">' +
-    '<label>Send from</label><div class="crad"><label><input type="radio" name="consrc" value="file" checked> KML/KMZ file</label>' +
-    '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div>' +
+    '</div><div><label>Send from</label><div class="crad"><label><input type="radio" name="consrc" value="file" checked> KML/KMZ file</label>' +
+    '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div></div></div>' +
     '<div id="confile"><button type="button" id="conpick" class="sec">Choose KML/KMZ file…</button><input type="file" id="confin" accept=".kml,.kmz" hidden><div id="confsum" class="status" style="min-height:0"></div></div>' +
     '<div id="conmarks" hidden></div>' +
     '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="What is it, and where does the data come from (survey, design drawing, field visit…)?"></textarea>' +
