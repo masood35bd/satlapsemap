@@ -199,6 +199,9 @@
   #conmine .cmine b { color:var(--text); font-weight:600; }
   #conmine .cst { display:inline-block; padding:0 6px; border-radius:8px; font-size:11px; margin-left:4px; }
   #conall .conitem .fn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #conall .cren { flex:1; min-width:0; padding:2px 5px; font-size:12px; margin:0; }
+  .sgpop .cedit { display:grid; grid-template-columns:auto 1fr; gap:3px 6px; align-items:center; max-height:260px; overflow:auto; }
+  .sgpop .cedit label { margin:0; font-size:11px; color:#555; white-space:nowrap; } .sgpop .cedit input { padding:2px 5px; font-size:12px; margin:0; width:100%; box-sizing:border-box; }
   #conall .cdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
   #conall .mk.hi { background:rgba(45,136,240,.22); box-shadow:0 0 0 2px #2D88F0; border-radius:4px; }
   .cst.new { background:#ff7a00; color:#000; } .cst.added { background:#2e7d32; color:#fff; } .cst.rejected { background:#777; color:#fff; }
@@ -1366,12 +1369,23 @@ function conList() {
         `<span class="fn" title="${esc((r.layer || '') + ' · ' + (r.name || ''))}"><span class="cdot" style="background:${CON_COLOR[st] || CON_COLOR.new}"></span>${esc(r.layer || 'Contribution')} · ${esc(r.name || 'user')}</span>` +
         `<span class="len">${r.count || r.feats.length} · ${ST[st] || ST.new}${r.at ? ' · ' + new Date(r.at).toLocaleDateString() : ''}</span><button type="button" data-go title="Show on map">⌖</button></div>` +
         (open ? '<div class="mkin">' + r.feats.map((f, i) => f ? `<div class="mk conitem${con.hi === k + '#' + i ? ' hi' : ''}" data-k="${esc(k)}" data-i="${i}"><span class="fn">${ic[f.g] || '•'} ${esc(f.n || '(no name)')}</span>` +
-          `<button type="button" data-goi title="Show on map and open its details">⌖</button></div>` : '').join('') + '</div>' : '');
+          `<button type="button" data-ren title="Rename">✎</button><button type="button" data-goi title="Show on map and open its details">⌖</button></div>` : '').join('') + '</div>' : '');
     }).join('');
   const rec = k => recs.find(([u, i]) => u + '/' + i === k);
   el.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.parentElement.dataset.k; con.open.has(k) ? con.open.delete(k) : con.open.add(k); conList(); });
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => { const x = rec(b.parentElement.dataset.k); if (!x) return; await conShowLayer();
     const r = x[2]; if (r.b) map.fitBounds([[r.b[0], r.b[1]], [r.b[2], r.b[3]]], { maxZoom: 16, padding: [40, 40] }); });
+  el.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => { // the name becomes a box: Enter or leaving it saves, Esc cancels
+    const row = b.parentElement, x = rec(row.dataset.k), i = +row.dataset.i; if (!x) return;
+    const fn = row.querySelector('.fn'), inp = Object.assign(document.createElement('input'), { className: 'cren', value: x[2].feats[i].n || '', maxLength: 200 });
+    fn.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const save = ok => { if (done) return; done = true;
+      if (!ok || inp.value.trim() === (x[2].feats[i].n || '')) { conList(); return; }
+      const { fs, db } = cloud.fb; fs.update(fs.ref(db, `contributions/${row.dataset.k}/feats/${i}`), { n: inp.value.trim().slice(0, 200) }).catch(e => { alert('Could not rename: ' + e.message); conList(); }); };
+    inp.onkeydown = e => { if (e.key === 'Enter') save(true); if (e.key === 'Escape') save(false); };
+    inp.onblur = () => save(true);
+  });
   el.querySelectorAll('[data-goi]').forEach(b => b.onclick = async () => { const row = b.parentElement, k = row.dataset.k + '#' + row.dataset.i; await conShowLayer();
     const lay = con.lays && con.lays.get(k); if (!lay) return;
     if (lay.getBounds) map.fitBounds(lay.getBounds(), { maxZoom: 17, padding: [60, 60] }); else map.setView(lay.getLatLng(), Math.max(map.getZoom(), 16));
@@ -1414,6 +1428,7 @@ function conDraw(all) {
         : f.g === 'pg' ? L.polygon(f.c, { color: col, weight: 3, fillOpacity: .15 }) : L.polyline(f.c, { color: col, weight: 4 });
       lay.bindTooltip(esc(f.n || r.layer || 'Contribution')).bindPopup(() => conPopup(uid, id, r, i), { maxWidth: 340 }).addTo(con.layer);
       const key = uid + '/' + id + '#' + i; con.lays.set(key, lay); lay.on('click', () => conHi(key)); // its row in 5. lights up
+      if (con.reopen === key) { con.reopen = null; setTimeout(() => lay.openPopup()); } // after an edit was saved
     });
   }
   con.btn.querySelector('.sugn').textContent = fresh || '';
@@ -1467,13 +1482,38 @@ function conPopup(uid, id, r, i) {
 
     '<div class="sbtns"><button type="button" data-s="added">Mark added</button><button type="button" class="sec" data-s="rejected">Not added</button>' +
     (r.status && r.status !== 'new' ? '<button type="button" class="sec" data-s="new">Mark waiting</button>' : '') + '</div>' +
-    '<div class="sbtns"><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button><button type="button" class="sec cnd">Delete</button></div><div class="sgmsg"></div>';
+    '<div class="sbtns"><button type="button" class="sec cne">Edit</button><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button><button type="button" class="sec cnd">Delete</button></div><div class="sgmsg"></div>';
   const { fs, db } = cloud.fb, ref = fs.ref(db, `contributions/${uid}/${id}`), msg = t => { d.querySelector('.sgmsg').textContent = t; };
   d.querySelectorAll('[data-s]').forEach(b => b.onclick = () => fs.update(ref, { status: b.dataset.s }).catch(e => msg('Could not save: ' + e.message)));
   d.querySelector('.cnk').onclick = () => conKml(r);
   d.querySelector('.cnm').onclick = () => { conToMarks(r); msg('Copied to 4. My Placemarks and Paths.'); };
   d.querySelector('.cnd').onclick = () => { if (confirm('Delete this whole contribution for good?')) fs.remove(ref).catch(e => msg('Could not delete: ' + e.message)); };
+  d.querySelector('.cne').onclick = () => setTimeout(() => conEditForm(d, uid, id, r, i)); // after the click (Leaflet checks the clicked button is still in the pop-up)
   return d;
+}
+// the owner edits an item: its name and attributes (the layer's items in order, then any others it has), saved to contributions/{uid}/{id}/feats/{i}
+function conEditForm(d, uid, id, r, i) {
+  const f = r.feats[i] || {}, a = f.a || {}, layer = r.layer, O = CON_ORDERS[layer];
+  const used = new Set(), rows = [];
+  for (const [label] of (O || [])) { // the layer's items, filled from whatever key matched
+    const hit = Object.keys(a).find(k => !used.has(k) && conRank(layer, k) === O.findIndex(o => o[0] === label));
+    if (hit) used.add(hit);
+    rows.push([label, hit ? a[hit] : '']);
+  }
+  for (const [k, v] of conOrder(layer, Object.entries(a))) if (!used.has(k)) rows.push([conKey(k), v]); // anything else it was sent with
+  const box = d.querySelector('.cfeat');
+  box.innerHTML = '<div class="cedit"><label>Name</label><input class="cen" maxlength="200" value="' + esc(f.n || '') + '">' +
+    rows.map(([k, v]) => `<label>${esc(k)}</label><input data-k="${esc(k)}" maxlength="1000" value="${esc(v || '')}">`).join('') + '</div>' +
+    '<div class="sbtns"><button type="button" class="ces">Save</button><button type="button" class="sec cec">Cancel</button></div>';
+  d.querySelector('.cne').hidden = true;
+  const { fs, db } = cloud.fb, msg = t => { d.querySelector('.sgmsg').textContent = t; };
+  box.querySelector('.cec').onclick = () => setTimeout(() => { box.innerHTML = '<table>' + conAttrRows(layer, a) + '</table>'; d.querySelector('.cne').hidden = false; });
+  box.querySelector('.ces').onclick = () => {
+    const na = {}; box.querySelectorAll('input[data-k]').forEach(inp => conSet(na, inp.dataset.k, inp.value));
+    con.reopen = `${uid}/${id}#${i}`; // the map is redrawn from the saved data: open this item again
+    fs.update(fs.ref(db, `contributions/${uid}/${id}/feats/${i}`), { n: box.querySelector('.cen').value.trim().slice(0, 200), a: na })
+      .then(() => msg('Saved.')).catch(e => { con.reopen = null; msg('Could not save: ' + e.message); });
+  };
 }
 function conKml(r) { // the contribution as KML, attributes as <ExtendedData>, for adding to the layer's data file
   const co = part => part.map(p => `${p[1]},${p[0]},0`).join(' ');
