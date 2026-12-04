@@ -1019,28 +1019,56 @@ function sugPopup(id, s) {
 const CON_LAYERS = ['BWDB structures', 'BWDB river training works', 'BWDB WL stations', 'Haor boundaries', 'Coastal polders',
   'Irrigation canals & khals', 'Embankment', 'Dredging & re-excavation', 'Canal structures', 'BD_Rivers', 'BD_Roads'];
 // attributes asked for each item sent from My placemarks, by layer (the layer's pop-up fields)
-// BWDB river training works (bank protection lines, JICA works and structures): these attributes, in this order
-const RTW_FIELDS = ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Status', 'Bank', 'Chainage',
-  'Length (m)', 'Avg dumping vol (m³/m)', 'Block / bag size', 'Design/Drawing No.'];
-const CON_FIELDS = {
-  'BWDB structures': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Union', 'Village',
-    'Name of River/Khal', 'No of vent', 'Height of vent', 'Width of vent', 'Diameter of vent', 'Gate Type', 'Invert level', 'Design/Drawing No.'],
-  'BWDB river training works': RTW_FIELDS,
-  'BWDB WL stations': ['Station ID', 'River', 'Status', 'Gauge type', 'Division', 'Remarks'],
-  'Coastal polders': ['Polder', 'Division', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Remarks']
+// attributes by layer, from the Google Sheet "Contribution attribute lists": [name, note]. They set the layers' pop-ups on the map,
+// the items asked for in "5. Contribute to map layers" (notes as hover tips) and the order of the review pop-up.
+const LAYER_ATTRS = {
+  'BWDB structures': [['Type', 'Turnout / Drainage sluice / Syphon / Irrigation inlet / Drainage regulator / Check structure / Flushing sluice / Drainage outlet …'],
+    ['Project/Scheme', 'e.g. CEP Polder 40/1'], ['Construction year'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'],
+    ['District'], ['Upazila'], ['Union'], ['Village'], ['Name of River/Khal', 'Not in the current data yet'], ['No of vent', 'Only for types with vents'],
+    ['Height of vent', 'm; box vents only'], ['Width of vent', 'm; box vents only'], ['Diameter of vent', 'm; pipe vents only'], ['Gate Type', 'Only for gated types'],
+    ['Invert level', 'm'], ['Design/Drawing No.', 'Not in the current data yet']],
+  'BWDB river training works': [['Type', 'Revetment / bank protection, town protection, hard point, spur, groyne, crossbar, closure dam'],
+    ['Project/Scheme', 'Project name and number'], ['Construction year', 'Year the work was completed'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'],
+    ['Zone', 'BWDB zone'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'], ['Bank', 'Left / Right'],
+    ['Length (chainage)', 'Length with its chainage, e.g. 5,320 m (Ch. 1.65 – 6.97 km)'], ['Avg dumping vol (m³/m)', 'Average volume of blocks or bags dumped per metre of bank'],
+    ['Block / bag size', 'e.g. 40×40×40 cm CC block, 250 kg geo-bag'], ['Design/Drawing No.']],
+  'Embankment': [['Type', 'Embankment / dyke / flood embankment / coastal embankment / BRE / submersible embankment'], ['Project/Scheme', 'Project name and number'],
+    ['Construction year', 'Year the work was completed'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'], ['Upazila'],
+    ['Status', 'Existing / New / Proposed / Under construction'], ['Polder/Haor', 'Polder/Haor name'], ['Length (chainage)', 'Length with its chainage, e.g. 12.5 km (Ch. 0.00 – 12.50 km)'],
+    ['Crest level (m PWD)', 'Design crest level'], ['Crest width (m)'], ['Side slope (R/S, C/S)', 'Riverside and countryside slopes, e.g. 1:3 / 1:2'], ['Design/Drawing No.']],
+  'Dredging & re-excavation': [['Type', 'Dredging/Re-excavation'], ['Project/Scheme', 'Project name and number'], ['Construction year', 'Year the work was completed'],
+    ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'],
+    ['Name of River/Khal'], ['Length (chainage)', 'Length with its chainage, e.g. 8.2 km (Ch. 3.00 – 11.20 km)'], ['Bed width (m)', 'Design bottom width'],
+    ['Bed level (m PWD)', 'Design bed level after dredging'], ['Design/Drawing No.']],
+  'Irrigation canals & khals': [['Type', 'Main / Secondary / Tertiary / Field canal / Khal / Channel'], ['Project/Scheme', 'Project name and number'],
+    ['Construction year', 'Year the work was completed'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'], ['Upazila'],
+    ['Status', 'Existing / New / Proposed / Under construction'], ['Name of Canal/Khal'], ['Polder/Haor/Scheme area', 'Name of the polder, haor or irrigation project area it serves'],
+    ['Length (chainage)', 'Length with its chainage, e.g. 4.6 km (Ch. 0.00 – 4.60 km)'], ['Bed width (m)', 'Design bottom width'], ['Bed level (m PWD)', 'Design bed level'],
+    ['Command area (ha)', 'Area irrigated or drained'], ['Design/Drawing No.']],
+  'Canal structures': [['Type', 'Bridge / Culvert / Regulator / Syphon / Aqueduct / Boat pass / Escape / Sluice / Inlet / Outlet / Pump house'],
+    ['Project/Scheme', 'Project name and number'], ['Construction year'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'],
+    ['Upazila'], ['Union'], ['Village'], ['Name of Canal/Khal', 'Canal or khal it stands on'], ['Status', 'Existing / New / Proposed'], ['No of vent'], ['Height of vent'],
+    ['Width of vent'], ['Diameter of vent', 'For pipe culverts and pipe inlets'], ['Span / length (m)', 'For bridges and aqueducts'],
+    ['Gate Type', 'Vertical lift / flap / fall board / none'], ['Invert level', 'm PWD'], ['Design/Drawing No.']]
 };
+const attrNames = l => LAYER_ATTRS[l].map(a => a[0]);
+const RTW_FIELDS = attrNames('BWDB river training works');
+const CON_FIELDS = Object.assign(Object.fromEntries(Object.keys(LAYER_ATTRS).map(l => [l, attrNames(l)])), {
+  'BWDB WL stations': ['Station ID', 'River', 'Status', 'Gauge type', 'Division', 'Remarks'],
+  'Coastal polders': ['Polder', 'Division', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Remarks'] });
 const CON_DEFAULT_FIELDS = ['Type', 'Year', 'Division', 'District', 'Upazila', 'Description'];
-// fixed choices for some items, by layer (each with "Other" to type something else)
 // notes for the form's items, by layer: shown as a hover tip beside the item
-const CON_NOTES = { 'BWDB river training works': {
-  Type: 'Revetment / bank protection, town protection, hard point, spur, groyne, crossbar, closure dam',
-  'Project/Scheme': 'Project name and number; the current data already has these', 'Construction year': 'Year the work was completed',
-  Division: 'BWDB O&M division', Circle: 'BWDB O&M circle', Zone: 'BWDB zone', Status: 'Existing / New / Proposed / Under construction',
-  Bank: 'Left / Right', Chainage: 'From – to (km); the current data already has it', 'Length (m)': 'Length of the protected bank or the structure',
-  'Avg dumping vol (m³/m)': 'Average volume of blocks or bags dumped per metre of bank', 'Block / bag size': 'e.g. 40×40×40 cm CC block, 250 kg geo-bag' } };
-const CON_CHOICES = { 'BWDB river training works': {
-  Type: ['Revetment / bank protection', 'Town protection', 'Hard point', 'Spur', 'Groyne', 'Crossbar', 'Closure dam'],
-  Status: ['Existing', 'New', 'Proposed', 'Under construction'], Bank: ['Left', 'Right'] } };
+const CON_NOTES = Object.fromEntries(Object.entries(LAYER_ATTRS).map(([l, a]) => [l, Object.fromEntries(a.filter(x => x[1]))]));
+// fixed choices for some items, by layer (each with "Other" to type something else)
+const STATUS4 = ['Existing', 'New', 'Proposed', 'Under construction'];
+const CON_CHOICES = {
+  'BWDB structures': { Type: ['Turnout', 'Drainage sluice', 'Syphon', 'Irrigation inlet', 'Drainage regulator', 'Check structure', 'Flushing sluice', 'Drainage outlet'] },
+  'BWDB river training works': { Type: ['Revetment / bank protection', 'Town protection', 'Hard point', 'Spur', 'Groyne', 'Crossbar', 'Closure dam'], Status: STATUS4, Bank: ['Left', 'Right'] },
+  'Embankment': { Type: ['Embankment', 'Dyke', 'Flood embankment', 'Coastal embankment', 'BRE', 'Submersible embankment'], Status: STATUS4 },
+  'Dredging & re-excavation': { Type: ['Dredging', 'Re-excavation'], Status: STATUS4 },
+  'Irrigation canals & khals': { Type: ['Main canal', 'Secondary canal', 'Tertiary canal', 'Field canal', 'Khal', 'Channel'], Status: STATUS4 },
+  'Canal structures': { Type: ['Bridge', 'Culvert', 'Regulator', 'Syphon', 'Aqueduct', 'Boat pass', 'Escape', 'Sluice', 'Inlet', 'Outlet', 'Pump house'],
+    Status: ['Existing', 'New', 'Proposed'], 'Gate Type': ['Vertical lift', 'Flap', 'Fall board', 'None'] } };
 const choiceOptions = (list, sel) => '<option value="">— choose —</option>' + list.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('') +
   `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type it)</option>`;
 const CON_MAX_FEATS = 5000, CON_MAX_CHARS = 4e6, CON_MAX_ATTR_ITEMS = 25;
@@ -1269,14 +1297,14 @@ const CON_ORDER = [['Type', 'type strtype structuretype structype datatype featu
   ['Name of River/Khal', 'nameofriverkhal riverkhal river khal rivername khalname'], ['No of vent', 'noofvent noofvents ventno vents nosvent novent'],
   ['Height of vent', 'heightofvent ventheight'], ['Width of vent', 'widthofvent ventwidth'], ['Diameter of vent', 'diameterofvent ventdiameter ventdia diameter'],
   ['Gate Type', 'gatetype'], ['Invert level', 'invertlevel invert'], ['Design/Drawing No.', 'designdrawingno drawingno designno']];
-// river training works: its own list, sharing the BWDB spellings for the common items
-const conAl = label => (CON_ORDER.find(o => o[0] === label) || [label, ''])[1];
-const CON_ORDER_RTW = [['Type', conAl('Type') + ' worktype kind'], ['Project/Scheme', conAl('Project/Scheme')], ['Construction year', conAl('Construction year')],
-  ['Division', conAl('Division')], ['Circle', conAl('Circle')], ['Zone', conAl('Zone')], ['District', conAl('District')], ['Upazila', conAl('Upazila')],
-  ['Status', 'status st'], ['Bank', 'bank side'], ['Chainage', 'chainage ch chng'], ['Length (m)', 'lengthm length len lengthkm'],
-  ['Avg dumping vol (m³/m)', 'avgdumpingvolm3m avgdumpingvol avgdumpingvolume dumpingvol dumpingvolume'], ['Block / bag size', 'blockbagsize blocksize bagsize'],
-  ['Design/Drawing No.', conAl('Design/Drawing No.')]];
-const CON_ORDERS = { 'BWDB structures': CON_ORDER, 'BWDB river training works': CON_ORDER_RTW }; // layers listed in full, blanks as "—"
+// other spellings each item may arrive under (from KML files etc.), for the review pop-up's order
+const CON_ALIAS = Object.assign(Object.fromEntries(CON_ORDER), { Type: CON_ORDER[0][1] + ' worktype kind', Status: 'status st', Bank: 'bank side',
+  'Length (chainage)': 'lengthchainage length len lengthkm lengthm chainage ch chng', 'Avg dumping vol (m³/m)': 'avgdumpingvolm3m avgdumpingvol avgdumpingvolume dumpingvol dumpingvolume',
+  'Block / bag size': 'blockbagsize blocksize bagsize', 'Polder/Haor': 'polderhaor polder haor pol', 'Crest level (m PWD)': 'crestlevelmpwd crestlevel crest',
+  'Crest width (m)': 'crestwidthm crestwidth', 'Side slope (R/S, C/S)': 'sideslopersc s sideslopersc sideslope slope', 'Bed width (m)': 'bedwidthm bedwidth bottomwidth',
+  'Bed level (m PWD)': 'bedlevelmpwd bedlevel', 'Name of Canal/Khal': 'nameofcanalkhal canalkhal canalname khalname canal khal',
+  'Polder/Haor/Scheme area': 'polderhaorschemearea schemearea polder haor pol', 'Command area (ha)': 'commandareaha commandarea', 'Span / length (m)': 'spanlengthm spanlength span' });
+const CON_ORDERS = Object.fromEntries(Object.keys(LAYER_ATTRS).map(l => [l, attrNames(l).map(n => [n, CON_ALIAS[n] || ''])])); // layers listed in full, blanks as "—"
 const conNorm = k => conKey(k).toLowerCase().replace(/[^a-z0-9]/g, '');
 const conRank = (layer, k) => {
   const O = CON_ORDERS[layer] || CON_ORDER, n = conNorm(k), i = O.findIndex(([label, al]) => conNorm(label) === n || al.split(' ').includes(n)); if (i >= 0) return i;
@@ -2399,21 +2427,25 @@ const drawWorks = k => (x, proj, s, W, H, b) => {
   return drawLines(x, proj, s, W, H, b, extra[k].data, rv => workKind(k, rv)[1], rv => z >= workKind(k, rv)[3] ? workKind(k, rv)[2] : 0, k + 'names', '#ffffff', true);
 };
 const drawCanal = drawWorks('canal'), drawEmb = drawWorks('emb'), drawBankp = drawWorks('bankp'), drawDredge = drawWorks('dredge');
-const rtwLen = km => km ? Math.round(km * 1000).toLocaleString('en-US') : '';
-function rtwPopup(title, v, more, foot) { // v: { attribute: value }; more: [label, value] shown after, when filled
-  const rows = RTW_FIELDS.map(k => `<tr><td>${k}</td>${v[k] ? `<td>${esc(v[k])}</td>` : '<td class="nd">—</td>'}</tr>`).join('') +
+// a layer's pop-up: its attributes from the sheet in order (blanks as "—"), then any other filled details, then the footer rows
+const lenChain = (km, ch) => [km ? Math.round(km * 1000).toLocaleString('en-US') + ' m' : '', ch ? '(Ch. ' + String(ch).replace(/\s*-\s*/, ' – ') + ')' : ''].filter(Boolean).join(' ');
+const projOf = rv => [rv.prj, rv.pno && 'no. ' + rv.pno].filter(Boolean).join(', ');
+function layerPopup(layer, title, v, more, foot) { // v: { attribute: value }; more: [label, value] shown after, when filled
+  const rows = attrNames(layer).map(k => `<tr><td>${k}</td>${v[k] ? `<td>${esc(v[k])}</td>` : '<td class="nd">—</td>'}</tr>`).join('') +
     more.filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
   return `<b>${esc(title)}</b><table class="bwpop">${rows}${foot}</table>`;
 }
+const layerFoot = name => `<tr><td>Layer</td><td>${esc(name)}</td></tr>`;
 function workPopup(k, rv) {
-  const K = workKind(k, rv);
-  if (k === 'bankp') return rtwPopup(rv.n || K[0], { Type: K[0] + (rv.wt ? ' – ' + rv.wt : ''), 'Project/Scheme': [rv.prj, rv.pno && 'no. ' + rv.pno].filter(Boolean).join(', '),
-    Status: rv.st, Chainage: rv.ch, 'Length (m)': rtwLen(rv.km) }, [['Polder', rv.pol], ['Description', rv.ds], ['Remarks', rv.rem]],
-    '<tr><td>Layer</td><td>BWDB river training works</td></tr>');
-  const rows = [['Type', K[0]], ['Work', rv.wt], ['Status', rv.st], ['Polder', rv.pol], ['Chainage', rv.ch], ['Project', rv.prj], ['Project no.', rv.pno],
-    ['Description', rv.ds], ['Remarks', rv.rem], ['Length (this line)', rv.km ? fmtLen(rv.km * 1000) : '']]
-    .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(rv.n || K[0])}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>${esc(extra[k].label)}</td></tr></table>`;
+  const K = workKind(k, rv), typ = K[0] + (rv.wt ? ' – ' + rv.wt : ''), len = lenChain(rv.km, rv.ch), notes = [['Description', rv.ds], ['Remarks', rv.rem]];
+  if (k === 'bankp') return layerPopup('BWDB river training works', rv.n || K[0], { Type: typ, 'Project/Scheme': projOf(rv), Status: rv.st, 'Length (chainage)': len },
+    [['Polder', rv.pol], ...notes], layerFoot('BWDB river training works'));
+  if (k === 'emb') return layerPopup('Embankment', rv.n || K[0], { Type: typ, 'Project/Scheme': projOf(rv), Status: rv.st, 'Polder/Haor': rv.pol, 'Length (chainage)': len },
+    notes, layerFoot(extra[k].label));
+  if (k === 'dredge') return layerPopup('Dredging & re-excavation', rv.n || K[0], { Type: typ, 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of River/Khal': rv.n, 'Length (chainage)': len },
+    [['Polder', rv.pol], ...notes], layerFoot(extra[k].label));
+  return layerPopup('Irrigation canals & khals', rv.n || K[0], { Type: K[0], 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of Canal/Khal': rv.n,
+    'Polder/Haor/Scheme area': rv.pol, 'Length (chainage)': len }, [['Work', rv.wt], ...notes], layerFoot(extra[k].label));
 }
 // Canal structures (points): small squares coloured by type group; hollow = proposed
 const CSTR_GROUPS = [[/regulator|sluice|inlet|outlet|escape|turn out/i, 'Regulator / sluice', '#ff4081'], [/bridge/i, 'Bridge', '#ffffff'], [/culvert/i, 'Culvert', '#ffd740'],
@@ -2436,9 +2468,8 @@ function drawCstr(x, proj, s, W, H, b) { // returns drawn points for nearPt
   return pts;
 }
 function cstrPopup(d) {
-  const rows = [['Type', d[3]], ['Work', d[4]], ['Status', d[5]], ['Polder', d[6]], ['Vents', d[7]], ['Project', d[8]], ['Description', d[9]], ['Remarks', d[10]]]
-    .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(d[2] || d[3] || 'Structure')}</b><table class="bwpop">${rows}<tr><td>Layer</td><td>Canal structures</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr></table>`;
+  return layerPopup('Canal structures', d[2] || d[3] || 'Structure', { Type: d[3], 'Project/Scheme': d[8], Status: d[5], 'No of vent': d[7] },
+    [['Work', d[4]], ['Polder', d[6]], ['Description', d[9]], ['Remarks', d[10]]], layerFoot('Canal structures') + `<tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr>`);
 }
 function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor, onePerName) { // returns [{ rv, sp: screen polylines }] for click tests
   const shown = [], lk = layerKey(list);
@@ -2535,11 +2566,10 @@ function drawJica(x, proj, s, W, H, b, emb = false) { // returns [{ rv, sp }] li
   return shown;
 }
 function jicaPopup(rv) {
-  if (rv.k !== 'emb') return rtwPopup(rv.n || 'River training work', { Type: (JICA_KIND[rv.k] || JICA_KIND.rev)[1], Status: rv.st, 'Length (m)': rtwLen(rv.km) }, [],
-    '<tr><td>Layer</td><td>BWDB river training works</td></tr><tr><td>Source</td><td>JICA</td></tr>');
-  const rows = [['Type', (JICA_KIND[rv.k] || JICA_KIND.rev)[1]], ['Status', rv.st], ['Length (this line)', rv.km ? fmtLen(rv.km * 1000) : '']]
-    .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
-  return `<b>${esc(rv.n || 'JICA work')}</b><table class="bwpop">${rows}<tr><td>Source</td><td>JICA</td></tr></table>`;
+  if (rv.k === 'emb') return layerPopup('Embankment', rv.n || 'Embankment', { Type: 'Embankment', Status: rv.st, 'Length (chainage)': lenChain(rv.km) }, [],
+    layerFoot('Embankment') + '<tr><td>Source</td><td>JICA</td></tr>');
+  return layerPopup('BWDB river training works', rv.n || 'River training work', { Type: (JICA_KIND[rv.k] || JICA_KIND.rev)[1], Status: rv.st, 'Length (chainage)': lenChain(rv.km) }, [],
+    layerFoot('BWDB river training works') + '<tr><td>Source</td><td>JICA</td></tr>');
 }
 function drawJicaPt(x, proj, s, W, H, b) { // orange diamonds; returns drawn points for nearPt
   const r = 6 * s, pts = [];
@@ -2556,8 +2586,8 @@ function drawJicaPt(x, proj, s, W, H, b) { // orange diamonds; returns drawn poi
   return pts;
 }
 function jicaPtPopup(d) {
-  return rtwPopup(d[2] || 'Structure', { Type: d[3], Status: d[4] }, [],
-    `<tr><td>Layer</td><td>BWDB river training works</td></tr><tr><td>Source</td><td>JICA</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr>`);
+  return layerPopup('BWDB river training works', d[2] || 'Structure', { Type: d[3], Status: d[4] }, [],
+    layerFoot('BWDB river training works') + `<tr><td>Source</td><td>JICA</td></tr><tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr>`);
 }
 function nearRiver(e, shown) { // river whose line passes within 6 px of the click
   const px = e.containerPoint.x, py = e.containerPoint.y; let best = null, bd = 36;
