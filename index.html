@@ -201,7 +201,7 @@
   .sgpop .cfeat { max-height:180px; overflow:auto; } .sgpop .cfeat td.nd { color:#999; } /* empty BWDB items */
   .sgpop input { width:100%; box-sizing:border-box; padding:3px 5px; font:12px system-ui,sans-serif; margin-top:4px; background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; }
   .sgpop .sbtns { flex-wrap:wrap; }
-  .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; } .bwpop td.nd { color:#aaa; }
+  .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; } .bwpop td.nd { color:#aaa; } .bwpop span.nd, .cfeat span.nd { color:#aaa; } /* a missing part of the District / Upazila / … row */
   details.panel { border-top:1px solid var(--line); padding-bottom:10px; }
   details.panel > summary { list-style:none; cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#fff; background:#2D88F0; margin:0 -16px 6px; padding:10px 18px; }
   details.panel { border-top:none; margin-top:10px; }
@@ -932,6 +932,21 @@ function addSuggest(p) {
   pc.appendChild(box); relayout();
 }
 map.on('popupopen', e => addSuggest(e.popup));
+// District, Upazila, Union and Village share one row in pop-ups ("—" where one is missing); after addSuggest, which reads the separate rows
+const ADMIN_ROWS = ['District', 'Upazila', 'Union', 'Village'];
+map.on('popupopen', e => {
+  const pc = e.popup.getElement() && e.popup.getElement().querySelector('.leaflet-popup-content'); if (!pc) return;
+  let changed = false;
+  for (const tbl of pc.querySelectorAll('table.bwpop, .cfeat table')) {
+    const trs = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && ADMIN_ROWS.includes(tr.children[0].textContent.trim()));
+    if (trs.length < 2) continue;
+    const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
+    trs[0].children[0].textContent = trs.map(tr => tr.children[0].textContent.trim()).join(' / ');
+    trs[0].children[1].className = ''; trs[0].children[1].innerHTML = trs.map(tr => val(tr) ? esc(val(tr)) : '<span class="nd">—</span>').join(' / ');
+    trs.slice(1).forEach(tr => tr.remove()); changed = true;
+  }
+  if (changed) try { e.popup._updateLayout(); e.popup._updatePosition(); } catch (err) {}
+});
 // ---- owner only: users' suggestions drawn on the map, live from suggestions/{id}.
 // A flag button (top left) appears when the owner is signed in: orange dots are new, grey ones are reviewed.
 var sug = { layer: null, off: null, ctl: null, btn: null, first: false };
@@ -1016,6 +1031,13 @@ const CON_FIELDS = {
 };
 const CON_DEFAULT_FIELDS = ['Type', 'Year', 'Division', 'District', 'Upazila', 'Description'];
 // fixed choices for some items, by layer (each with "Other" to type something else)
+// notes for the form's items, by layer: shown as a hover tip beside the item
+const CON_NOTES = { 'BWDB river training works': {
+  Type: 'Revetment / bank protection, town protection, hard point, spur, groyne, crossbar, closure dam',
+  'Project/Scheme': 'Project name and number; the current data already has these', 'Construction year': 'Year the work was completed',
+  Division: 'BWDB O&M division', Circle: 'BWDB O&M circle', Zone: 'BWDB zone', Status: 'Existing / New / Proposed / Under construction',
+  Bank: 'Left / Right', Chainage: 'From – to (km); the current data already has it', 'Length (m)': 'Length of the protected bank or the structure',
+  'Avg dumping vol (m³/m)': 'Average volume of blocks or bags dumped per metre of bank', 'Block / bag size': 'e.g. 40×40×40 cm CC block, 250 kg geo-bag' } };
 const CON_CHOICES = { 'BWDB river training works': {
   Type: ['Revetment / bank protection', 'Town protection', 'Hard point', 'Spur', 'Groyne', 'Crossbar', 'Closure dam'],
   Status: ['Existing', 'New', 'Proposed', 'Under construction'], Bank: ['Left', 'Right'] } };
@@ -1132,7 +1154,8 @@ function conMarksList() {
         const cur = (con.attrs[m.id] || {})[k] || '', ch = (CON_CHOICES[conLayerName()] || {})[k], lk = !ch && window.SUGGEST_LISTS && nameListFor(k);
         const listed = ch ? ch.includes(cur) : nameInList(lk, cur), sel = listed ? cur : cur ? NAME_OTHER : '';
         const inp = hide => `<input data-a="${m.id}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
-        return `<label>${esc(k)}</label>` + (ch || lk ? `<div class="cpick"><select data-as="${m.id}" data-k="${esc(k)}">${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
+        const note = (CON_NOTES[conLayerName()] || {})[k];
+        return `<label>${esc(k)}${note ? ` <span class="info" data-tip="${esc(note)}">ⓘ</span>` : ''}</label>` + (ch || lk ? `<div class="cpick"><select data-as="${m.id}" data-k="${esc(k)}">${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
       }).join('') + '</div>' : '')).join('')).join('') +
     `<p>${con.sel.size} selected.${con.sel.size && !showAttrs ? ` Attributes can be typed for up to ${CON_MAX_ATTR_ITEMS} items at a time.` : ''}</p>`;
   box.querySelectorAll('input[data-m]').forEach(c => c.onchange = () => { c.checked ? con.sel.add(c.dataset.m) : con.sel.delete(c.dataset.m); conMarksList(); });
