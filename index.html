@@ -1008,9 +1008,9 @@ const CON_FIELDS = {
   'BWDB structures': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Union', 'Village',
     'Name of River/Khal', 'No of vent', 'Height of vent', 'Width of vent', 'Diameter of vent', 'Gate Type', 'Invert level', 'Design/Drawing No.'],
   'BWDB WL stations': ['Station ID', 'River', 'Status', 'Gauge type', 'Division', 'Remarks'],
-  'Coastal polders': ['Polder', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Division', 'Remarks']
+  'Coastal polders': ['Polder', 'Division', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Remarks']
 };
-const CON_DEFAULT_FIELDS = ['Type', 'District', 'Upazila', 'Division', 'Year', 'Description'];
+const CON_DEFAULT_FIELDS = ['Type', 'Year', 'Division', 'District', 'Upazila', 'Description'];
 const CON_MAX_FEATS = 5000, CON_MAX_CHARS = 4e6, CON_MAX_ATTR_ITEMS = 25;
 var con = { src: 'file', file: '', feats: [], sel: new Set(), attrs: {}, mine: null, off: null, layer: null, ctl: null, btn: null, first: false };
 // database keys can't hold . $ # [ ] /, so attribute names keep them as %XX (like kvOut); conKey reads them back
@@ -1157,7 +1157,7 @@ async function conSend() {
   } catch (e) { msg('Could not send: ' + e.message + (/permission/i.test(e.message) ? ' (the database rules need updating, see sign-in-setup.md)' : '')); }
   $('consend').disabled = false;
 }
-// the sender's own contributions, newest first, with their review status and the owner's reply
+// the sender's own contributions, newest first, with their review status
 function conMine() {
   const el = $('conmine'); if (!el) return;
   if (!con.mine) { el.innerHTML = ''; return; }
@@ -1165,7 +1165,7 @@ function conMine() {
   const ST = { new: 'Waiting for review', added: 'Added', rejected: 'Not added' };
   el.innerHTML = list.length ? '<label>Your contributions</label>' + list.map(([id, r]) => `<div class="cmine"><b>${esc(r.layer || '')}</b> · ${r.count || 0} item${r.count === 1 ? '' : 's'}` +
     `<span class="cst ${esc(r.status || 'new')}">${ST[r.status] || ST.new}</span><br>${new Date(r.at).toLocaleDateString()}${r.file ? ' · ' + esc(r.file) : ''}` +
-    (r.reply ? `<br>Reply: ${esc(r.reply)}` : '') + `<br><button type="button" class="sec" data-show="${id}">Show on map</button>` +
+    `<br><button type="button" class="sec" data-show="${id}">Show on map</button>` +
     ((r.status || 'new') === 'new' ? `<button type="button" class="sec" data-del="${id}">Withdraw</button>` : '') + '</div>').join('') : '';
   el.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { const r = con.mine[b.dataset.show]; if (r && r.b) map.fitBounds([[r.b[0], r.b[1]], [r.b[2], r.b[3]]], { maxZoom: 16 }); });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
@@ -1225,21 +1225,26 @@ function conDraw(all) {
   if (con.first && recs.length) map.fitBounds(con.layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
   con.first = false;
 }
+// attributes in the order the form asks for them (the layer's pop-up order); others after, as they came
+function conOrder(layer, entries) {
+  const order = (CON_FIELDS[layer] || CON_DEFAULT_FIELDS).map(conField), at = k => { const i = order.indexOf(k); return i < 0 ? 1e3 : i; };
+  return entries.map((e, n) => [e, n]).sort((a, b) => at(a[0][0]) - at(b[0][0]) || a[1] - b[1]).map(x => x[0]);
+}
 function conPopup(uid, id, r, i) {
   const f = r.feats[i] || {}, d = document.createElement('div'); d.className = 'sgpop';
   const row = (k, v) => v ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
   const ST = { new: 'Waiting for review', added: 'Added', rejected: 'Not added' };
   d.innerHTML = `<b>${esc(f.n || '(no name)')}</b><div class="sgsub">For ${esc(r.layer || '')} · item ${i + 1} of ${r.feats.length}</div>` +
-    '<div class="cfeat"><table>' + Object.entries(f.a || {}).map(([k, v]) => row(esc(conKey(k)), esc(v))).join('') + '</table></div>' +
+    '<div class="cfeat"><table>' + conOrder(r.layer, Object.entries(f.a || {})).map(([k, v]) => row(esc(conKey(k)), esc(v))).join('') + '</table></div>' +
     '<table>' + row('Status', ST[r.status] || ST.new) + row('Description', esc(r.note || '')) + row('File', esc(r.file || '')) +
     row('From', esc(r.name || '') + (r.email ? ' &lt;' + esc(r.email) + '&gt;' : '')) + row('Sent', r.at ? esc(new Date(r.at).toLocaleString()) : '') +
     row('Items', conCountText(r.feats)) + '</table>' +
-    `<input class="cnr" placeholder="Reply to the sender (optional)" maxlength="300" value="${esc(r.reply || '')}">` +
+
     '<div class="sbtns"><button type="button" data-s="added">Mark added</button><button type="button" class="sec" data-s="rejected">Not added</button>' +
     (r.status && r.status !== 'new' ? '<button type="button" class="sec" data-s="new">Mark waiting</button>' : '') + '</div>' +
     '<div class="sbtns"><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button><button type="button" class="sec cnd">Delete</button></div><div class="sgmsg"></div>';
   const { fs, db } = cloud.fb, ref = fs.ref(db, `contributions/${uid}/${id}`), msg = t => { d.querySelector('.sgmsg').textContent = t; };
-  d.querySelectorAll('[data-s]').forEach(b => b.onclick = () => fs.update(ref, { status: b.dataset.s, reply: d.querySelector('.cnr').value.trim().slice(0, 300) }).catch(e => msg('Could not save: ' + e.message)));
+  d.querySelectorAll('[data-s]').forEach(b => b.onclick = () => fs.update(ref, { status: b.dataset.s }).catch(e => msg('Could not save: ' + e.message)));
   d.querySelector('.cnk').onclick = () => conKml(r);
   d.querySelector('.cnm').onclick = () => { conToMarks(r); msg('Copied to 4. My Placemarks and Paths.'); };
   d.querySelector('.cnd').onclick = () => { if (confirm('Delete this whole contribution for good?')) fs.remove(ref).catch(e => msg('Could not delete: ' + e.message)); };
