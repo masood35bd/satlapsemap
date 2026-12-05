@@ -199,10 +199,18 @@
   #conmine .cmine b { color:var(--text); font-weight:600; }
   #conmine .cst { display:inline-block; padding:0 6px; border-radius:8px; font-size:11px; margin-left:4px; }
   #conall .conitem .fn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #conall #conppl { width:auto; margin:2px 0 6px; padding:4px 12px; font-size:12px; }
-  #conall .cppl { border:1px solid var(--line); border-radius:6px; padding:4px 8px; margin-bottom:8px; max-height:220px; overflow:auto; font-size:12px; }
-  #conall .cpp { padding:4px 0; border-bottom:1px solid var(--line); } #conall .cpp:last-child { border-bottom:0; } #conall .cpp a { color:var(--acc); word-break:break-all; }
   .sgpop .cedit .cpick select { padding:2px 4px; font-size:12px; margin:0; width:100%; } .sgpop .cedit .cpick input { margin-top:2px; }
+  #contrib .creq, #conmarks .cattr label.creq { color:#e53935; font-weight:600; } /* must be filled before sending */
+  #contrib .cmiss, #conmarks .cmiss { border-color:#e53935 !important; box-shadow:0 0 0 2px rgba(229,57,53,.35); }
+  .creqtip { position:relative; background:#e53935; color:#fff; font-size:12.5px; font-weight:600; padding:6px 10px; border-radius:6px; margin:10px 0 -4px; text-align:center; }
+  .creqtip::after { content:''; position:absolute; left:50%; bottom:-6px; margin-left:-6px; border:6px solid transparent; border-bottom:0; border-top-color:#e53935; }
+  #conwho { width:auto; margin:4px 0 8px; padding:5px 12px; font-size:12px; }
+  #whodlg { width:min(640px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:16px 18px 12px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; }
+  #whodlg::backdrop { background:rgba(0,0,0,.6); } #whodlg h2 { margin:0 0 6px; font-size:16px; text-transform:none; letter-spacing:0; color:var(--text); }
+  #whodlg .whocap { margin:12px 0 4px; font-weight:600; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  #whodlg .whotbl { width:100%; border-collapse:collapse; font-size:12.5px; } #whodlg .whotbl th, #whodlg .whotbl td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
+  #whodlg .whotbl th { color:var(--muted); font-weight:600; } #whodlg .whotbl td:first-child { width:30px; } #whodlg .whotbl a { color:var(--acc); word-break:break-all; }
+  #whodlg form { text-align:right; margin:10px 0 0; } #whodlg form button { width:auto; margin:0; padding:6px 18px; }
   #conall .cren { flex:1; min-width:0; padding:2px 5px; font-size:12px; margin:0; }
   .sgpop .cedit { display:grid; grid-template-columns:auto 1fr; gap:3px 6px; align-items:center; max-height:260px; overflow:auto; }
   .sgpop .cedit label { margin:0; font-size:11px; color:#555; white-space:nowrap; } .sgpop .cedit input { padding:2px 5px; font-size:12px; margin:0; width:100%; box-sizing:border-box; }
@@ -366,6 +374,11 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <button id="acctclose" type="button" class="sec">Close</button>
     </div>
   </dialog>
+  <dialog id="whodlg" aria-labelledby="whohd">
+    <h2 id="whohd">Contributors</h2>
+    <div id="whobody"><p class="small">Loading…</p></div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
   <dialog id="savesmap" aria-labelledby="savesmaphd">
     <h2 id="savesmaphd">Where maps were saved</h2>
     <div id="smmap"></div>
@@ -509,6 +522,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
 
   <!-- signed-in users send KML/KMZ files or their own placemarks to be added to a map layer (filled by contribRender) -->
   <details class="panel" data-k="contrib" open><summary>5. Contribute to map layers</summary>
+  <button type="button" class="sec" id="conwho" title="Who has sent the most, and who sent most recently">🏅 Contributors</button>
   <div id="contrib"></div>
   <div id="conall"></div><!-- owner only: every contribution, listed like 4. My Placemarks and Paths -->
   </details>
@@ -1194,7 +1208,7 @@ function contribRender() {
     '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div>' +
     '<div id="confile"><button type="button" id="conpick" class="sec">Choose KML/KMZ file…</button><input type="file" id="confin" accept=".kml,.kmz" hidden><div id="confsum" class="status" style="min-height:0"></div></div>' +
     '<div id="conmarks" hidden></div>' +
-    '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="Additional info, data source, sender&#39;s info (name &amp; designation)"></textarea>' +
+    '<label class="creq">Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="Additional info, data source, sender&#39;s info (name &amp; designation)"></textarea>' +
     '<button type="button" id="consend">Send for review</button><div id="conmsg" class="status" style="min-height:0"></div><div id="conmine"></div>';
   el.querySelectorAll('input[name=consrc]').forEach(r => r.onchange = () => {
     con.src = r.value; con.sel.clear(); $('confile').hidden = con.src !== 'file'; conItemsList();
@@ -1247,7 +1261,7 @@ function conItemsList() {
   for (const it of items) { let g = groups.find(x => x[0] === it.group); if (!g) groups.push(g = [it.group, []]); g[1].push(it); }
   const attrBoxes = it => {
     const layer = conItemLayer(it.id), lname = conItemLayerName(it.id), fields = CON_FIELDS[lname] || CON_DEFAULT_FIELDS;
-    return '<div class="cattr"><label>Add to layer</label><div class="cpick"><select data-al="' + esc(it.id) + '">' + layerOpts(layer) + '</select>' +
+    return '<div class="cattr"><label class="creq">Add to layer</label><div class="cpick"><select data-al="' + esc(it.id) + '">' + layerOpts(layer) + '</select>' +
       `<input data-nl="${esc(it.id)}" placeholder="Name of the new layer" maxlength="80" value="${esc(con.newl[it.id] || '')}"${layer === 'new' ? '' : ' hidden'}></div>` +
       fields.map(k => {
         const own = (con.attrs[it.id] || {})[k], cur = own != null ? own : conFileValue(it.f, lname, k) || '';
@@ -1255,7 +1269,7 @@ function conItemsList() {
         const listed = ch ? ch.includes(cur) : nameInList(lk, cur), sel = listed ? cur : cur ? NAME_OTHER : '';
         const inp = hide => `<input data-a="${esc(it.id)}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
         const note = (CON_NOTES[lname] || {})[k];
-        return `<label>${esc(k)}${note ? ` <span class="info" data-tip="${esc(note)}">ⓘ</span>` : ''}</label>` +
+        return `<label${k === 'Type' ? ' class="creq"' : ''}>${esc(k)}${note ? ` <span class="info" data-tip="${esc(note)}">ⓘ</span>` : ''}</label>` +
           (ch || lk ? `<div class="cpick"><select data-as="${esc(it.id)}" data-k="${esc(k)}">${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
       }).join('') + '</div>';
   };
@@ -1280,11 +1294,33 @@ function conItemsList() {
   void byId;
 }
 const conMarksList = conItemsList; // (older name, used when My placemarks change)
+// the red items must be filled before sending: each item's layer (and new layer name) and Type, and the description.
+// Empty ones get a red outline, and a pop-up at the Send button says so.
+function conRequired(items) {
+  const box = $('conmarks'), bad = [];
+  document.querySelectorAll('#contrib .cmiss').forEach(x => x.classList.remove('cmiss'));
+  if (!$('connote').value.trim()) bad.push($('connote'));
+  const shown = con.sel.size <= CON_MAX_ATTR_ITEMS; // item boxes are only there for up to 25 ticked items
+  for (const it of items) {
+    if (conItemLayer(it.id) === 'new' && !(con.newl[it.id] || '').trim()) bad.push(box.querySelector(`input[data-nl="${CSS.escape(it.id)}"]`));
+    const layer = conItemLayerName(it.id);
+    if (!shown || !(CON_FIELDS[layer] || CON_DEFAULT_FIELDS).includes('Type')) continue;
+    const own = (con.attrs[it.id] || {}).Type, v = own != null ? own : conFileValue(it.f, layer, 'Type');
+    if (!String(v || '').trim()) bad.push(box.querySelector(`select[data-as="${CSS.escape(it.id)}"][data-k="Type"]`) || box.querySelector(`input[data-a="${CSS.escape(it.id)}"][data-k="Type"]`));
+  }
+  const miss = bad.filter(Boolean);
+  if (!miss.length) return true;
+  miss.forEach(x => x.classList.add('cmiss')); miss[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const b = $('consend'), tip = Object.assign(document.createElement('div'), { className: 'creqtip', textContent: 'Fill the red cells' });
+  document.querySelectorAll('.creqtip').forEach(x => x.remove()); b.before(tip); setTimeout(() => tip.remove(), 3500);
+  return false;
+}
 // send: the ticked items, grouped by their layer; one contribution per layer
 async function conSend() {
   const msg = t => { $('conmsg').textContent = t; }, note = $('connote').value.trim().slice(0, 1000);
   const items = conItems().filter(it => con.sel.has(it.id));
   if (!items.length) return msg(con.src === 'file' ? (con.feats.length ? 'Please tick at least one item.' : 'Please choose a KML/KMZ file first.') : 'Please tick at least one placemark or path.');
+  if (!conRequired(items)) return;
   if (items.some(it => !conItemLayerName(it.id))) return msg('Please name the new layer for each item sent to "A new layer…".');
   if (!note) return msg('Please describe what you are sending and where the data comes from.');
   if (items.length > CON_MAX_FEATS) return msg(`That is ${items.length} items; please send at most ${CON_MAX_FEATS} at a time.`);
@@ -1305,6 +1341,7 @@ async function conSend() {
   try {
     for (const [layer, feats] of byLayer) await fs.push(fs.ref(db, 'contributions/' + u.uid), { uid: u.uid, name: u.displayName || '', email: u.email || '', layer: layer.slice(0, 80), note,
       src: con.src, file: con.src === 'file' ? con.file : '', count: feats.length, b: conBox(feats), status: 'new', at: fs.serverTimestamp(), feats });
+    fs.update(fs.ref(db, 'contributors/' + u.uid), { name: u.displayName || '', n: fs.increment(byLayer.size), items: fs.increment(all.length), last: fs.serverTimestamp() }).catch(() => {});
     msg(`Thank you! ${conCountText(all)} sent for review` + (byLayer.size > 1 ? `, to ${byLayer.size} layers.` : '.'));
     $('connote').value = '';
     con.sel.clear(); con.attrs = {}; con.lay = {}; con.newl = {};
@@ -1347,6 +1384,43 @@ function conOwner(ok) {
   if (!ok && con.ctl) { conStop(); con.ctl.remove(); con.ctl = null; }
   conListen(ok);
 }
+// ---- Contributors window (for everyone): top 5 by items sent, and the most recent. Everyone reads the public summary at
+// contributors/{uid} = { name, n: contributions, items, last }; the site owner sees the full records, with emails.
+async function openWho() {
+  $('whodlg').showModal(); $('whobody').innerHTML = '<p class="small">Loading…</p>';
+  let people;
+  try {
+    if (isOwner && con.all) people = [...conPeople(conRecs(con.all)).values()];
+    else {
+      const { fs, db } = await cloudLoad();
+      people = Object.values((await fs.get(fs.ref(db, 'contributors'))).val() || {}).filter(p => p && p.items);
+    }
+  } catch (e) { $('whobody').innerHTML = `<p class="small">The list could not be loaded (${esc(e.message)}).</p>`; return; }
+  if (!people.length) { $('whobody').innerHTML = '<p class="small">No contributions yet. Be the first: sign in and use 5. Contribute to map layers.</p>'; return; }
+  const mail = isOwner, day = v => v ? new Date(v).toLocaleDateString() : '';
+  const table = (list, cap) => `<div class="whocap">${cap}</div><table class="whotbl"><tr><th>No.</th><th>Name</th>${mail ? '<th>Email</th>' : ''}<th>Contributions</th><th>Items</th><th>Last sent</th></tr>` +
+    list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name || '(no name)')}</td>${mail ? `<td>${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}</td>` : ''}` +
+      `<td>${p.n || 0}</td><td>${p.items || 0}</td><td>${day(p.last)}</td></tr>`).join('') + '</table>';
+  $('whobody').innerHTML = table([...people].sort((a, b) => (b.items || 0) - (a.items || 0) || (b.last || 0) - (a.last || 0)).slice(0, 5), 'Top 5 contributors (by items sent)') +
+    table([...people].sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 10), 'Recent contributors') +
+    (mail ? '' : '<p class="small">Names as shown on each contributor\'s Google account.</p>');
+}
+$('conwho').onclick = openWho;
+$('whodlg').addEventListener('click', e => { if (e.target === $('whodlg')) $('whodlg').close(); });
+function conPeople(recs) { // per account: name, email, contributions, items, waiting, last sent
+  const people = new Map();
+  for (const [uid, , r] of recs) { const p = people.get(uid) || { uid, name: r.name || '', email: r.email || '', n: 0, items: 0, wait: 0, last: 0 };
+    p.n++; p.items += r.count || (r.feats || []).length; if ((r.status || 'new') === 'new') p.wait++; p.last = Math.max(p.last, r.at || 0); people.set(uid, p); }
+  return people;
+}
+function conWhoSync(people) { // the owner rewrites the public summary from the full records (also fixes counts after withdrawals)
+  if (!isOwner || !cloud.fb) return;
+  const key = JSON.stringify([...people.values()].map(p => [p.uid, p.name, p.n, p.items, p.last]));
+  if (key === con.whoKey) return; con.whoKey = key;
+  const { fs, db } = cloud.fb, out = {};
+  for (const p of people.values()) out[p.uid] = { name: p.name, n: p.n, items: p.items, last: p.last };
+  fs.set(fs.ref(db, 'contributors'), out).catch(() => { con.whoKey = null; });
+}
 // owner: listen to all contributions for the list in 5.; the map layer draws from the same data
 function conListen(ok) {
   if (!ok) { if (con.offList) con.offList(); con.offList = null; con.all = null; conList(); return; }
@@ -1366,13 +1440,9 @@ function conList() {
   con.open = con.open || new Set();
   const ST = { new: 'Waiting', added: 'Added', rejected: 'Not added' }, ic = { pt: '📍', ln: '〰️', pg: '▭' };
   const fresh = recs.filter(x => (x[2].status || 'new') === 'new').length;
-  const people = new Map(); // contributors: by account
-  for (const [uid, , r] of recs) { const p = people.get(uid) || { name: r.name || '', email: r.email || '', n: 0, items: 0, wait: 0, last: 0 };
-    p.n++; p.items += r.count || r.feats.length; if ((r.status || 'new') === 'new') p.wait++; p.last = Math.max(p.last, r.at || 0); people.set(uid, p); }
+  const people = conPeople(recs); // contributors: by account
   el.innerHTML = '<div class="subhd">All contributions</div>' + (recs.length ? `<p class="small">${recs.length} sent, ${fresh} waiting for review.</p>` : '<p class="small">None yet.</p>') +
-    (recs.length ? `<button type="button" class="sec" id="conppl">${con.ppl ? 'Hide contributors' : `Contributors (${people.size})`}</button>` : '') +
-    (con.ppl ? '<div class="cppl">' + [...people.values()].sort((a, b) => b.last - a.last).map(p => `<div class="cpp"><b>${esc(p.name || '(no name)')}</b>${p.email ? ` <a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}` +
-      `<div class="len">${p.n} contribution${p.n === 1 ? '' : 's'}, ${p.items} item${p.items === 1 ? '' : 's'}${p.wait ? `, ${p.wait} waiting` : ''}${p.last ? ' · last ' + new Date(p.last).toLocaleDateString() : ''}</div></div>`).join('') + '</div>' : '') +
+
     recs.map(([uid, id, r]) => {
       const k = uid + '/' + id, open = con.open.has(k), st = r.status || 'new';
       return `<div class="mk mkf conrow${con.hi && con.hi.startsWith(k + '#') ? ' hi' : ''}" data-k="${esc(k)}"><button type="button" data-tg>${open ? '▾' : '▸'}</button>` +
@@ -1385,7 +1455,7 @@ function conList() {
   el.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.parentElement.dataset.k; con.open.has(k) ? con.open.delete(k) : con.open.add(k); conList(); });
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => { const x = rec(b.parentElement.dataset.k); if (!x) return; await conShowLayer();
     const r = x[2]; if (r.b) map.fitBounds([[r.b[0], r.b[1]], [r.b[2], r.b[3]]], { maxZoom: 16, padding: [40, 40] }); });
-  if ($('conppl')) $('conppl').onclick = () => { con.ppl = !con.ppl; conList(); };
+  conWhoSync(people); // keep the public summary (contributors/{uid}) matching what was actually sent
   el.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => { // the name becomes a box: Enter or leaving it saves, Esc cancels
     const row = b.parentElement, x = rec(row.dataset.k), i = +row.dataset.i; if (!x) return;
     const fn = row.querySelector('.fn'), inp = Object.assign(document.createElement('input'), { className: 'cren', value: x[2].feats[i].n || '', maxLength: 200 });
