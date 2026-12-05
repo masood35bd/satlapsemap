@@ -199,6 +199,10 @@
   #conmine .cmine b { color:var(--text); font-weight:600; }
   #conmine .cst { display:inline-block; padding:0 6px; border-radius:8px; font-size:11px; margin-left:4px; }
   #conall .conitem .fn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #conall #conppl { width:auto; margin:2px 0 6px; padding:4px 12px; font-size:12px; }
+  #conall .cppl { border:1px solid var(--line); border-radius:6px; padding:4px 8px; margin-bottom:8px; max-height:220px; overflow:auto; font-size:12px; }
+  #conall .cpp { padding:4px 0; border-bottom:1px solid var(--line); } #conall .cpp:last-child { border-bottom:0; } #conall .cpp a { color:var(--acc); word-break:break-all; }
+  .sgpop .cedit .cpick select { padding:2px 4px; font-size:12px; margin:0; width:100%; } .sgpop .cedit .cpick input { margin-top:2px; }
   #conall .cren { flex:1; min-width:0; padding:2px 5px; font-size:12px; margin:0; }
   .sgpop .cedit { display:grid; grid-template-columns:auto 1fr; gap:3px 6px; align-items:center; max-height:260px; overflow:auto; }
   .sgpop .cedit label { margin:0; font-size:11px; color:#555; white-space:nowrap; } .sgpop .cedit input { padding:2px 5px; font-size:12px; margin:0; width:100%; box-sizing:border-box; }
@@ -1190,7 +1194,7 @@ function contribRender() {
     '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div>' +
     '<div id="confile"><button type="button" id="conpick" class="sec">Choose KML/KMZ file…</button><input type="file" id="confin" accept=".kml,.kmz" hidden><div id="confsum" class="status" style="min-height:0"></div></div>' +
     '<div id="conmarks" hidden></div>' +
-    '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="What is it, and where does the data come from (survey, design drawing, field visit…)?"></textarea>' +
+    '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="Additional info, data source, sender's info (name &amp; designation)"></textarea>' +
     '<button type="button" id="consend">Send for review</button><div id="conmsg" class="status" style="min-height:0"></div><div id="conmine"></div>';
   el.querySelectorAll('input[name=consrc]').forEach(r => r.onchange = () => {
     con.src = r.value; con.sel.clear(); $('confile').hidden = con.src !== 'file'; conItemsList();
@@ -1362,7 +1366,13 @@ function conList() {
   con.open = con.open || new Set();
   const ST = { new: 'Waiting', added: 'Added', rejected: 'Not added' }, ic = { pt: '📍', ln: '〰️', pg: '▭' };
   const fresh = recs.filter(x => (x[2].status || 'new') === 'new').length;
+  const people = new Map(); // contributors: by account
+  for (const [uid, , r] of recs) { const p = people.get(uid) || { name: r.name || '', email: r.email || '', n: 0, items: 0, wait: 0, last: 0 };
+    p.n++; p.items += r.count || r.feats.length; if ((r.status || 'new') === 'new') p.wait++; p.last = Math.max(p.last, r.at || 0); people.set(uid, p); }
   el.innerHTML = '<div class="subhd">All contributions</div>' + (recs.length ? `<p class="small">${recs.length} sent, ${fresh} waiting for review.</p>` : '<p class="small">None yet.</p>') +
+    (recs.length ? `<button type="button" class="sec" id="conppl">${con.ppl ? 'Hide contributors' : `Contributors (${people.size})`}</button>` : '') +
+    (con.ppl ? '<div class="cppl">' + [...people.values()].sort((a, b) => b.last - a.last).map(p => `<div class="cpp"><b>${esc(p.name || '(no name)')}</b>${p.email ? ` <a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}` +
+      `<div class="len">${p.n} contribution${p.n === 1 ? '' : 's'}, ${p.items} item${p.items === 1 ? '' : 's'}${p.wait ? `, ${p.wait} waiting` : ''}${p.last ? ' · last ' + new Date(p.last).toLocaleDateString() : ''}</div></div>`).join('') + '</div>' : '') +
     recs.map(([uid, id, r]) => {
       const k = uid + '/' + id, open = con.open.has(k), st = r.status || 'new';
       return `<div class="mk mkf conrow${con.hi && con.hi.startsWith(k + '#') ? ' hi' : ''}" data-k="${esc(k)}"><button type="button" data-tg>${open ? '▾' : '▸'}</button>` +
@@ -1375,6 +1385,7 @@ function conList() {
   el.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.parentElement.dataset.k; con.open.has(k) ? con.open.delete(k) : con.open.add(k); conList(); });
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => { const x = rec(b.parentElement.dataset.k); if (!x) return; await conShowLayer();
     const r = x[2]; if (r.b) map.fitBounds([[r.b[0], r.b[1]], [r.b[2], r.b[3]]], { maxZoom: 16, padding: [40, 40] }); });
+  if ($('conppl')) $('conppl').onclick = () => { con.ppl = !con.ppl; conList(); };
   el.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => { // the name becomes a box: Enter or leaving it saves, Esc cancels
     const row = b.parentElement, x = rec(row.dataset.k), i = +row.dataset.i; if (!x) return;
     const fn = row.querySelector('.fn'), inp = Object.assign(document.createElement('input'), { className: 'cren', value: x[2].feats[i].n || '', maxLength: 200 });
@@ -1503,10 +1514,20 @@ function conEditForm(d, uid, id, r, i) {
   for (const [k, v] of conOrder(layer, Object.entries(a))) if (!used.has(k)) rows.push([conKey(k), v]); // anything else it was sent with
   const box = d.querySelector('.cfeat');
   box.innerHTML = '<div class="cedit"><label>Name</label><input class="cen" maxlength="200" value="' + esc(f.n || '') + '">' +
-    rows.map(([k, v]) => `<label>${esc(k)}</label><input data-k="${esc(k)}" maxlength="1000" value="${esc(v || '')}">`).join('') + '</div>' +
+    rows.map(([k, v]) => {
+      const ch = (CON_CHOICES[layer] || {})[k], lk = !ch && window.SUGGEST_LISTS && nameListFor(k), cur = v || '';
+      const listed = ch ? ch.includes(cur) : nameInList(lk, cur), sel = listed ? cur : cur ? NAME_OTHER : '';
+      const inp = hide => `<input data-k="${esc(k)}" maxlength="1000" value="${esc(cur)}"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
+      return `<label>${esc(k)}</label>` + (ch || lk ? `<div class="cpick"><select data-es>${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>${inp(!cur || listed)}</div>` : inp(false));
+    }).join('') + '</div>' +
     '<div class="sbtns"><button type="button" class="ces">Save</button><button type="button" class="sec cec">Cancel</button></div>';
   d.querySelector('.cne').hidden = true;
   const { fs, db } = cloud.fb, msg = t => { d.querySelector('.sgmsg').textContent = t; };
+  box.querySelectorAll('select[data-es]').forEach(sel => sel.onchange = () => { // a listed value fills the box; Other opens it for typing
+    const inp = sel.nextElementSibling;
+    if (sel.value === NAME_OTHER) { inp.hidden = false; inp.value = ''; inp.focus(); } else { inp.hidden = true; inp.value = sel.value; }
+  });
+  if (!window.SUGGEST_LISTS) loadNameLists().then(() => { if (window.SUGGEST_LISTS && box.isConnected && box.querySelector('.cedit')) conEditForm(d, uid, id, r, i); }); // then with the name lists
   box.querySelector('.cec').onclick = () => setTimeout(() => { box.innerHTML = '<table>' + conAttrRows(layer, a) + '</table>'; d.querySelector('.cne').hidden = false; });
   box.querySelector('.ces').onclick = () => {
     const na = {}; box.querySelectorAll('input[data-k]').forEach(inp => conSet(na, inp.dataset.k, inp.value));
