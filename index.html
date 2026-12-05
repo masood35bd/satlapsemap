@@ -1194,7 +1194,7 @@ function contribRender() {
     '<label><input type="radio" name="consrc" value="marks"> My placemarks &amp; paths</label></div>' +
     '<div id="confile"><button type="button" id="conpick" class="sec">Choose KML/KMZ file…</button><input type="file" id="confin" accept=".kml,.kmz" hidden><div id="confsum" class="status" style="min-height:0"></div></div>' +
     '<div id="conmarks" hidden></div>' +
-    '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="Additional info, data source, sender's info (name &amp; designation)"></textarea>' +
+    '<label>Description and source</label><textarea id="connote" rows="3" maxlength="1000" placeholder="Additional info, data source, sender&#39;s info (name &amp; designation)"></textarea>' +
     '<button type="button" id="consend">Send for review</button><div id="conmsg" class="status" style="min-height:0"></div><div id="conmine"></div>';
   el.querySelectorAll('input[name=consrc]').forEach(r => r.onchange = () => {
     con.src = r.value; con.sel.clear(); $('confile').hidden = con.src !== 'file'; conItemsList();
