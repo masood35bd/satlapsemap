@@ -158,6 +158,7 @@
   .layers .opts { display:flex; gap:8px; flex:0 0 auto; }
   .layers .opts label { margin:0; gap:2px; font-size:11px; opacity:.8; cursor:pointer; }
   .layers .opts label:hover { opacity:1; }
+  .layers .opts select { width:auto; max-width:92px; padding:0 2px; margin:0; font-size:11px; height:20px; }
   .sw { width:18px; height:4px; border-radius:2px; display:inline-block; flex:0 0 18px; }
   .dot { width:10px; height:10px; border-radius:50%; background:#ff3b30; border:1.5px solid #fff; display:inline-block; flex:0 0 10px; margin:0 4px; }
   .tri { width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:11px solid #1e88e5; display:inline-block; flex:0 0 12px; margin:0 3px; }
@@ -477,8 +478,8 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="cstrnames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#00e5ff'>■</span> Above 100m<br><span style='color:#2979ff'>■</span> 50m - 100m<br><span style='color:#7c4dff'>■</span> 25m - 50m<br><span style='color:#e040fb'>■</span> Below 25m<br><span style='color:#ffab00'>■</span> Canal<br><span style='color:#eeeeee'>■</span> Char (island), dotted"><input type="checkbox" id="ov-major"><span class="sw" style="background:linear-gradient(90deg,#00e5ff,#2979ff,#7c4dff,#e040fb);height:3px"></span>BD_Rivers</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
-    <div class="lrow"><label class="main" data-tip="Height above MSL, every 0.5 m (thicker every 5 m)<br><span style='color:#69f0ae'>■</span> Below 2 m<br><span style='color:#c6ff00'>■</span> 2 - 5 m<br><span style='color:#ffee58'>■</span> 5 - 10 m<br><span style='color:#ffb300'>■</span> 10 - 20 m<br><span style='color:#ff6d00'>■</span> 20 - 50 m<br><span style='color:#ff5252'>■</span> 50 - 100 m<br><span style='color:#f48fb1'>■</span> 100 m and above"><input type="checkbox" id="ov-contour"><span class="sw" style="background:linear-gradient(90deg,#69f0ae,#ffee58,#ff6d00,#f48fb1);height:2px"></span>Contours (50 cm)</label>
-      <span class="opts"><label data-tip="Show heights"><input type="checkbox" id="contournames" checked>N</label></span></div>
+    <div class="lrow"><label class="main" id="contourtip" data-tip="Height above MSL"><input type="checkbox" id="ov-contour"><span class="sw" id="contoursw" style="height:2px"></span>Contours (50 cm)</label>
+      <span class="opts"><select id="contourpal" data-tip="Colour palette"></select><label data-tip="Show heights"><input type="checkbox" id="contournames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
     <input type="checkbox" id="ov-distn" hidden><!-- district names: on with the Map view, switched by Map style > Boundaries > District > Names -->
@@ -2677,6 +2678,29 @@ const CONTOUR_COLOR = '#ffcc80';
 const CONTOUR_CLASS = [['Below 2 m', '#69f0ae', 2], ['2 - 5 m', '#c6ff00', 5], ['5 - 10 m', '#ffee58', 10], ['10 - 20 m', '#ffb300', 20],
   ['20 - 50 m', '#ff6d00', 50], ['50 - 100 m', '#ff5252', 100], ['100 m and above', '#f48fb1', Infinity]];
 const contourClass = z => CONTOUR_CLASS.find(c => z < c[2]);
+// colour palettes for the classes, chosen beside the layer in Map layers
+const CONTOUR_PAL = {
+  green: ['Green to pink', ['#69f0ae', '#c6ff00', '#ffee58', '#ffb300', '#ff6d00', '#ff5252', '#f48fb1']],
+  rainbow: ['Blue to red', ['#2979ff', '#00b0ff', '#1de9b6', '#76ff03', '#ffea00', '#ff9100', '#ff1744']],
+  terrain: ['Terrain', ['#26a69a', '#66bb6a', '#d4e157', '#fdd835', '#d7a35a', '#a1887f', '#ffffff']],
+  heat: ['Yellow to red', ['#ffff8d', '#ffe57f', '#ffd740', '#ffab40', '#ff6e40', '#ff3d00', '#d50000']],
+  cool: ['Cyan to purple', ['#84ffff', '#18ffff', '#40c4ff', '#448aff', '#7c4dff', '#d500f9', '#ff4081']],
+  one: ['One colour', Array(7).fill(CONTOUR_COLOR)],
+};
+function setContourPal(k) {
+  if (!CONTOUR_PAL[k]) k = 'green';
+  const pal = CONTOUR_PAL[k][1]; CONTOUR_CLASS.forEach((c, i) => { c[1] = pal[i]; });
+  $('contourpal').value = k;
+  $('contoursw').style.background = `linear-gradient(90deg,${[0, 2, 4, 6].map(i => pal[i]).join(',')})`;
+  $('contourtip').dataset.tip = 'Height above MSL, every 0.5 m (thicker every 5 m)<br>' +
+    CONTOUR_CLASS.map(([t, c]) => `<span style='color:${c}'>■</span> ${t}`).join('<br>');
+}
+$('contourpal').innerHTML = Object.entries(CONTOUR_PAL).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('');
+setContourPal(recall('contourpal', 'green'));
+$('contourpal').onchange = () => {
+  store('contourpal', $('contourpal').value); setContourPal($('contourpal').value);
+  ovVersion++; if (map.hasLayer(contourLayer)) contourLayer.redraw(); frames.length && showItem(pos);
+};
 function drawContour(x, proj, s, W, H, b) {
   return drawLines(x, proj, s, W, H, b, extra.contour.data, rv => contourClass(rv.z)[1], rv => Math.abs(rv.z % 5) < 1e-9 ? 1.6 : 0.8, 'contournames', '#ffe0b2', false);
 }
