@@ -2684,15 +2684,15 @@ const CONTOUR_CLASS = [['Below 2 m', '#69f0ae', 2], ['2 - 5 m', '#c6ff00', 5], [
 const contourClass = z => CONTOUR_CLASS.find(c => z < c[2]);
 // colour palettes for the classes, chosen beside the layer in Map layers
 const CONTOUR_PAL = {
-  green: ['Green to pink', ['#69f0ae', '#c6ff00', '#ffee58', '#ffb300', '#ff6d00', '#ff5252', '#f48fb1']],
   rainbow: ['Blue to red', ['#2979ff', '#00b0ff', '#1de9b6', '#76ff03', '#ffea00', '#ff9100', '#ff1744']],
+  green: ['Green to pink', ['#69f0ae', '#c6ff00', '#ffee58', '#ffb300', '#ff6d00', '#ff5252', '#f48fb1']],
   terrain: ['Terrain', ['#26a69a', '#66bb6a', '#d4e157', '#fdd835', '#d7a35a', '#a1887f', '#ffffff']],
   heat: ['Yellow to red', ['#ffff8d', '#ffe57f', '#ffd740', '#ffab40', '#ff6e40', '#ff3d00', '#d50000']],
   cool: ['Cyan to purple', ['#84ffff', '#18ffff', '#40c4ff', '#448aff', '#7c4dff', '#d500f9', '#ff4081']],
   one: ['One colour', Array(7).fill(CONTOUR_COLOR)],
 };
 function setContourPal(k) {
-  if (!CONTOUR_PAL[k]) k = 'green';
+  if (!CONTOUR_PAL[k]) k = 'rainbow';
   const pal = CONTOUR_PAL[k][1]; CONTOUR_CLASS.forEach((c, i) => { c[1] = pal[i]; });
   $('contourpal').dataset.k = k; $('contourpal').style.background = palBar(pal);
   $('palmenu').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.k === k));
@@ -2705,7 +2705,7 @@ const palBar = pal => `linear-gradient(90deg,${pal.map((c, i) => `${c} ${(i * 10
 // the palette picker: a colour bar; clicking it lists every palette as a colour bar
 document.body.insertAdjacentHTML('beforeend', '<div id="palmenu" hidden></div>');
 $('palmenu').innerHTML = Object.entries(CONTOUR_PAL).map(([k, [t, pal]]) => `<button type="button" data-k="${k}" data-tip="${t}" style="background:${palBar(pal)}"></button>`).join('');
-setContourPal(recall('contourpal', 'green'));
+setContourPal(recall('contourpal', 'rainbow'));
 $('contourpal').onclick = e => {
   e.stopPropagation(); const m = $('palmenu');
   if (!m.hidden) { m.hidden = true; return; }
