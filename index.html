@@ -1017,6 +1017,7 @@ const CON_FIELDS = {
     'Name of Canal/Khal', 'Polder/Haor/Scheme area', 'Length (chainage)', 'Bed width (m)', 'Bed level (m PWD)', 'Command area (ha)', 'Design/Drawing No.'],
   'Canal structures': ['Type', 'Project/Scheme', 'Construction year', 'Division', 'Circle', 'Zone', 'District', 'Upazila', 'Union', 'Village',
     'Name of Canal/Khal', 'Status', 'No of vent', 'Height of vent', 'Width of vent', 'Diameter of vent', 'Span / length (m)', 'Gate Type', 'Invert level', 'Design/Drawing No.'],
+  'BD_Rivers': ['River name', 'Width (m)', 'Width class', 'Offtake', 'Outfall', 'Length (km)', 'BWDB name', 'BIWTA name', 'SOB name'],
   'BWDB WL stations': ['Station ID', 'River', 'Status', 'Gauge type', 'Division', 'Remarks'],
   'Coastal polders': ['Polder', 'Division', 'District', 'Upazila', 'Area (ha)', 'Embankment (km)', 'Remarks']
 };
@@ -1253,8 +1254,8 @@ const conRank = (layer, k) => {
 // a layer with its own form list (other than BWDB structures, whose list is CON_ORDER) keeps that list's order first
 const conRankOwn = (layer, k) => {
   const f = layer !== 'BWDB structures' && CON_FIELDS[layer]; if (!f) return conRank(layer, k);
-  const n = conNorm(k), i = CON_ORDER.findIndex(([, al]) => al.split(' ').includes(n));
-  const own = f.map(conNorm).indexOf(i >= 0 ? conNorm(CON_ORDER[i][0]) : n);
+  const n = conNorm(k), i = CON_ORDER.findIndex(([, al]) => al.split(' ').includes(n)), fn = f.map(conNorm);
+  const own = fn.includes(n) ? fn.indexOf(n) : fn.indexOf(i >= 0 ? conNorm(CON_ORDER[i][0]) : n); // its own name first, then a loose match
   return own >= 0 ? own : i >= 0 ? 100 + i : 1e3;
 };
 function conOrder(layer, entries) {
