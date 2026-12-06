@@ -158,7 +158,11 @@
   .layers .opts { display:flex; gap:8px; flex:0 0 auto; }
   .layers .opts label { margin:0; gap:2px; font-size:11px; opacity:.8; cursor:pointer; }
   .layers .opts label:hover { opacity:1; }
-  .layers .opts select { width:auto; max-width:92px; padding:0 2px; margin:0; font-size:11px; height:20px; }
+  #contourpal { width:44px; height:12px; padding:0; margin:0; border:1px solid var(--line); border-radius:3px; align-self:center; }
+  #palmenu { position:fixed; z-index:3000; display:flex; flex-direction:column; gap:5px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
+  #palmenu[hidden] { display:none; }
+  #palmenu button { width:120px; height:16px; padding:0; margin:0; border:2px solid transparent; border-radius:3px; }
+  #palmenu button.sel { border-color:#fff; box-shadow:none; }
   .sw { width:18px; height:4px; border-radius:2px; display:inline-block; flex:0 0 18px; }
   .dot { width:10px; height:10px; border-radius:50%; background:#ff3b30; border:1.5px solid #fff; display:inline-block; flex:0 0 10px; margin:0 4px; }
   .tri { width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:11px solid #1e88e5; display:inline-block; flex:0 0 12px; margin:0 3px; }
@@ -479,7 +483,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <div class="lrow"><label class="main" data-tip="<span style='color:#00e5ff'>■</span> Above 100m<br><span style='color:#2979ff'>■</span> 50m - 100m<br><span style='color:#7c4dff'>■</span> 25m - 50m<br><span style='color:#e040fb'>■</span> Below 25m<br><span style='color:#ffab00'>■</span> Canal<br><span style='color:#eeeeee'>■</span> Char (island), dotted"><input type="checkbox" id="ov-major"><span class="sw" style="background:linear-gradient(90deg,#00e5ff,#2979ff,#7c4dff,#e040fb);height:3px"></span>BD_Rivers</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
     <div class="lrow"><label class="main" id="contourtip" data-tip="Height above MSL"><input type="checkbox" id="ov-contour"><span class="sw" id="contoursw" style="height:2px"></span>Contours (50 cm)</label>
-      <span class="opts"><select id="contourpal" data-tip="Colour palette"></select><label data-tip="Show heights"><input type="checkbox" id="contournames" checked>N</label></span></div>
+      <span class="opts"><button type="button" id="contourpal" data-tip="Colour palette"></button><label data-tip="Show heights"><input type="checkbox" id="contournames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
     <input type="checkbox" id="ov-distn" hidden><!-- district names: on with the Map view, switched by Map style > Boundaries > District > Names -->
@@ -2690,17 +2694,31 @@ const CONTOUR_PAL = {
 function setContourPal(k) {
   if (!CONTOUR_PAL[k]) k = 'green';
   const pal = CONTOUR_PAL[k][1]; CONTOUR_CLASS.forEach((c, i) => { c[1] = pal[i]; });
-  $('contourpal').value = k;
+  $('contourpal').dataset.k = k; $('contourpal').style.background = palBar(pal);
+  $('palmenu').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.k === k));
   $('contoursw').style.background = `linear-gradient(90deg,${[0, 2, 4, 6].map(i => pal[i]).join(',')})`;
   $('contourtip').dataset.tip = 'Height above MSL, every 0.5 m (thicker every 5 m)<br>' +
     CONTOUR_CLASS.map(([t, c]) => `<span style='color:${c}'>■</span> ${t}`).join('<br>');
 }
-$('contourpal').innerHTML = Object.entries(CONTOUR_PAL).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('');
+// a bar of the palette's colours, one block per height class
+const palBar = pal => `linear-gradient(90deg,${pal.map((c, i) => `${c} ${(i * 100 / pal.length).toFixed(2)}% ${((i + 1) * 100 / pal.length).toFixed(2)}%`).join(',')})`;
+// the palette picker: a colour bar; clicking it lists every palette as a colour bar
+document.body.insertAdjacentHTML('beforeend', '<div id="palmenu" hidden></div>');
+$('palmenu').innerHTML = Object.entries(CONTOUR_PAL).map(([k, [t, pal]]) => `<button type="button" data-k="${k}" data-tip="${t}" style="background:${palBar(pal)}"></button>`).join('');
 setContourPal(recall('contourpal', 'green'));
-$('contourpal').onchange = () => {
-  store('contourpal', $('contourpal').value); setContourPal($('contourpal').value);
+$('contourpal').onclick = e => {
+  e.stopPropagation(); const m = $('palmenu');
+  if (!m.hidden) { m.hidden = true; return; }
+  const r = $('contourpal').getBoundingClientRect(); m.hidden = false;
+  m.style.left = Math.max(4, r.right - m.offsetWidth) + 'px'; m.style.top = Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 4) + 'px';
+};
+$('palmenu').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('palmenu').hidden = true; tipEl.classList.remove('on');
+  store('contourpal', b.dataset.k); setContourPal(b.dataset.k);
   ovVersion++; if (map.hasLayer(contourLayer)) contourLayer.redraw(); frames.length && showItem(pos);
 };
+document.addEventListener('click', e => { if (!e.target.closest('#palmenu')) $('palmenu').hidden = true; });
 function drawContour(x, proj, s, W, H, b) {
   return drawLines(x, proj, s, W, H, b, extra.contour.data, rv => contourClass(rv.z)[1], rv => Math.abs(rv.z % 5) < 1e-9 ? 1.6 : 0.8, 'contournames', '#ffe0b2', false);
 }
