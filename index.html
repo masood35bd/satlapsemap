@@ -475,7 +475,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="dredgenames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Regulator / sluice<br><span style='color:#ffffff'>■</span> Bridge<br><span style='color:#ffd740'>■</span> Culvert<br><span style='color:#b388ff'>■</span> Syphon / aqueduct<br><span style='color:#69f0ae'>■</span> Boat / fish pass<br><span style='color:#ff9100'>■</span> Other<br>Hollow = proposed"><input type="checkbox" id="ov-cstr"><span style="display:inline-block;width:9px;height:9px;background:#ff4081;border:1px solid #000;flex:0 0 auto"></span>Canal structures</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="cstrnames" checked>N</label></span></div>
-    <div class="lrow"><label class="main" data-tip="Dotted lines indicate Char (island)"><input type="checkbox" id="ov-major"><span class="sw" style="background:#00e5ff;height:3px"></span>BD_Rivers</label>
+    <div class="lrow"><label class="main" data-tip="<span style='color:#00e5ff'>■</span> Above 100m<br><span style='color:#2979ff'>■</span> 50m - 100m<br><span style='color:#7c4dff'>■</span> 25m - 50m<br><span style='color:#e040fb'>■</span> Below 25m<br><span style='color:#ffab00'>■</span> Canal<br><span style='color:#eeeeee'>■</span> Char (island), dotted"><input type="checkbox" id="ov-major"><span class="sw" style="background:linear-gradient(90deg,#00e5ff,#2979ff,#7c4dff,#e040fb);height:3px"></span>BD_Rivers</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
@@ -2671,7 +2671,10 @@ const boxInView = (bx, b) => bx[0] <= b.getNorth() && bx[2] >= b.getSouth() && b
 function drawRiver(x, proj, s, W, H, b) { return drawLines(x, proj, s, W, H, b, extra.river.data, RIVER_COLOR, () => 1.8, 'rivernames', '#d6e9ff', false); }
 // BD_Rivers: thicker lines for wider rivers, thin dotted outlines for chars; each river named once per view
 const MAJOR_W = { 'Above 100m': 2.2, '50m - 100m': 1.8, '25m - 50m': 1.4, 'Below 25m': 1.1, 'Canal': 1.1, 'Char': 1 };
-function drawMajor(x, proj, s, W, H, b) { return drawLines(x, proj, s, W, H, b, extra.major.data, MAJOR_COLOR, rv => MAJOR_W[rv.w] || 1.6, 'majornames', '#d9fbff', true); }
+// BD_Rivers width classes and their colours (kept apart from the irrigation canals' light blues); Char outlines dotted
+const MAJOR_CLASS = [['Above 100m', '#00e5ff'], ['50m - 100m', '#2979ff'], ['25m - 50m', '#7c4dff'], ['Below 25m', '#e040fb'], ['Canal', '#ffab00'], ['Char', '#eeeeee']];
+const MAJOR_CC = Object.fromEntries(MAJOR_CLASS);
+function drawMajor(x, proj, s, W, H, b) { return drawLines(x, proj, s, W, H, b, extra.major.data, rv => MAJOR_CC[rv.w] || MAJOR_COLOR, rv => MAJOR_W[rv.w] || 1.6, 'majornames', '#d9fbff', true); }
 // BD_Roads: coloured and sized by class; zila roads from zoom 8 and upazila roads from zoom 10, so the country view stays readable
 const ROAD_CLASS = [['National highway', '#ff5252', 2.4, 0], ['Regional highway', '#ffab40', 2, 0], ['Zila road', '#ffee58', 1.5, 8], ['Upazila road', '#e0e0e0', 1, 10]];
 function drawRoads(x, proj, s, W, H, b) {
@@ -4165,8 +4168,9 @@ function legendItems(u) {
   if (has(u.haor)) it.push({ t: 'Haor (Haor Masterplan)', sym: 'area', c: HAOR_COLOR, a: haorA });
   if (has(u.polder)) it.push({ t: 'Coastal polder', sym: 'area', c: POLDER_COLOR, a: polA });
   if (has(u.distn)) it.push({ t: 'District boundary', sym: 'line', c: DIST_COLOR, dash: true });  if (has(u.major)) {
-    if (u.major.some(s => s.rv.w !== 'Char')) it.push({ t: 'River', sym: 'line', c: MAJOR_COLOR });
-    if (u.major.some(s => s.rv.w === 'Char')) it.push({ t: 'Char (island)', sym: 'line', c: MAJOR_COLOR, dot: true });
+    for (const [w, c] of MAJOR_CLASS) if (u.major.some(s => s.rv.w === w)) it.push(w === 'Char' ? { t: 'Char (island)', sym: 'line', c, dot: true }
+      : { t: w === 'Canal' ? 'Canal (BD_Rivers)' : 'River, ' + w.replace(/m\b/g, ' m').replace(/\s+/g, ' '), sym: 'line', c });
+    if (u.major.some(s => !MAJOR_CC[s.rv.w])) it.push({ t: 'River', sym: 'line', c: MAJOR_COLOR });
   }
   if (has(u.river)) it.push({ t: 'River (Rivers of Bangladesh)', sym: 'line', c: RIVER_COLOR });
   if (has(u.roads)) { const cs = new Set(u.roads.map(s => s.rv.c)); ROAD_CLASS.forEach(([t, c], i) => { if (cs.has(i)) it.push({ t, sym: 'line', c }); }); }
