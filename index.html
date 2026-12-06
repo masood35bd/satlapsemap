@@ -115,10 +115,10 @@
   #lblbox .lblhd { margin:10px 0 2px; font-weight:600; color:var(--muted); }
   .bndrow { display:flex; align-items:center; gap:5px; margin-top:5px; }
   #lblbox .bndrow label.chk, #mpside .bndrow label { flex:1; margin:0; }
-  /* in the save preview, District's "Names" tick sits just right of the District tick */
-  #mpside .bndrow label.chk { order:-2; }
-  #mpside .bndrow[data-k=dist] label.chk { flex:none; }
-  #mpside .bndrow label.bn { order:-1; flex:1; }
+  /* District's "Names" tick sits just right of the District tick (Map style box and save preview) */
+  #lblbox .bndrow label.chk, #mpside .bndrow label.chk { order:-2; }
+  #lblbox .bndrow[data-k=dist] label.chk, #mpside .bndrow[data-k=dist] label.chk { flex:none; }
+  #lblbox .bndrow label.bn, #mpside .bndrow label.bn { order:-1; flex:1; }
   .bndrow select { width:auto; padding:1px 2px; margin:0; font-size:11px; }
   .bndrow input[type=color] { width:26px; height:20px; padding:0; margin:0; }
   .bndrow input[type=checkbox] { width:auto; margin:0; }
