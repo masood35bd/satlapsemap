@@ -209,7 +209,7 @@
   #contrib .cmiss, #conmarks .cmiss { border-color:#e53935 !important; box-shadow:0 0 0 2px rgba(229,57,53,.35); }
   .creqtip { position:relative; background:#e53935; color:#fff; font-size:12.5px; font-weight:600; padding:6px 10px; border-radius:6px; margin:10px 0 -4px; text-align:center; }
   .creqtip::after { content:''; position:absolute; left:50%; bottom:-6px; margin-left:-6px; border:6px solid transparent; border-bottom:0; border-top-color:#e53935; }
-  #conwho { width:auto; margin:4px 0 8px; padding:5px 12px; font-size:12px; }
+  #conwho { display:block; width:auto; margin:4px auto 8px; padding:5px 12px; font-size:12px; }
   #whodlg { width:min(640px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:16px 18px 12px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; }
   #whodlg::backdrop { background:rgba(0,0,0,.6); } #whodlg h2 { margin:0 0 6px; font-size:16px; text-transform:none; letter-spacing:0; color:var(--text); }
   #whodlg .whocap { margin:12px 0 4px; font-weight:600; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
@@ -485,7 +485,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="cstrnames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#00e5ff'>■</span> Above 100m<br><span style='color:#2979ff'>■</span> 50m - 100m<br><span style='color:#7c4dff'>■</span> 25m - 50m<br><span style='color:#e040fb'>■</span> Below 25m<br><span style='color:#ffab00'>■</span> Canal<br><span style='color:#eeeeee'>■</span> Char (island), dotted"><input type="checkbox" id="ov-major"><span class="sw" style="background:linear-gradient(90deg,#00e5ff,#2979ff,#7c4dff,#e040fb);height:3px"></span>BD_Rivers</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="majornames" checked>N</label></span></div>
-    <div class="lrow"><label class="main" id="contourtip" data-tip="Height above MSL"><input type="checkbox" id="ov-contour"><span class="sw" id="contoursw" style="height:2px"></span>Contours (50 cm)</label>
+    <div class="lrow"><label class="main" id="contourtip" data-tip="Height above MSL"><input type="checkbox" id="ov-contour"><span class="sw" id="contoursw" style="height:2px"></span>Elevation contour</label>
       <span class="opts"><button type="button" id="contourpal" data-tip="Colour palette"></button><label data-tip="Show heights"><input type="checkbox" id="contournames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
@@ -532,7 +532,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
 
   <!-- signed-in users send KML/KMZ files or their own placemarks to be added to a map layer (filled by contribRender) -->
   <details class="panel" data-k="contrib" open><summary>5. Contribute to map layers</summary>
-  <button type="button" class="sec" id="conwho" title="Who has sent the most, and who sent most recently">🏅 Contributors</button>
+  <button type="button" class="sec" id="conwho" title="Who has sent the most, and who sent most recently">🏅 Top contributors</button>
   <div id="contrib"></div>
   <div id="conall"></div><!-- owner only: every contribution, listed like 4. My Placemarks and Paths -->
   </details>
@@ -2459,7 +2459,7 @@ const extra = {
   // from "Selected kmz\gis_major_river.kmz" by convert-major-rivers.ps1
   major: { file: 'bd-major-rivers.js', global: 'BD_MAJOR_RIVERS', label: 'BD_Rivers', data: [], loading: null },
   // from Contour50cm_wholeBD.kmz by convert-contours.pl
-  contour: { file: 'contours.js', global: 'CONTOURS', label: 'Contours (50 cm)', data: [], loading: null },
+  contour: { file: 'contours.js', global: 'CONTOURS', label: 'Elevation contour', data: [], loading: null },
   // from the four "Selected kmz\gis_roads_*.kmz" files by convert-roads.ps1
   roads: { file: 'bd-roads.js', global: 'BD_ROADS', label: 'BD_Roads', data: [], loading: null },
   polder: { file: 'polders.js', global: 'POLDERS', label: 'Coastal polders', data: [], loading: null }, // from the "Polder 162" shapefile by convert-polders.ps1
@@ -2726,7 +2726,7 @@ function drawContour(x, proj, s, W, H, b) {
   return drawLines(x, proj, s, W, H, b, extra.contour.data, rv => contourClass(rv.z)[1], rv => Math.abs(rv.z % 5) < 1e-9 ? 1.6 : 0.8, 'contournames', '#ffe0b2', false);
 }
 const contourPopup = rv => `<b>Contour</b><table class="bwpop nosugg"><tr><td>Height</td><td>${esc(String(rv.z))} m MSL</td></tr>` +
-  '<tr><td>Layer</td><td>Contours (50 cm)</td></tr></table>';
+  '<tr><td>Layer</td><td>Elevation contour</td></tr></table>';
 function drawRiver(x, proj, s, W, H, b) { return drawLines(x, proj, s, W, H, b, extra.river.data, RIVER_COLOR, () => 1.8, 'rivernames', '#d6e9ff', false); }
 // BD_Rivers: thicker lines for wider rivers, thin dotted outlines for chars; each river named once per view
 const MAJOR_W = { 'Above 100m': 2.2, '50m - 100m': 1.8, '25m - 50m': 1.4, 'Below 25m': 1.1, 'Canal': 1.1, 'Char': 1 };
