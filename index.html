@@ -286,6 +286,9 @@
   .mk input.wd, .mk input.fs { width:40px; padding:4px 2px 4px 5px; }
   .mk input[type=color] { width:16px; height:26px; padding:0; border:none; background:none; flex:0 0 16px; }
   .mk button { width:auto; margin:0; padding:4px 7px; font-weight:400; }
+  .mk button.mkico { padding:2px 5px; line-height:0; font-size:13px; }
+  .mk button.mkico svg { display:inline-block; }
+  .pintri svg { display:block; filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   .mk .len { color:var(--muted); white-space:nowrap; }
   .mkf { margin-top:8px; padding:4px; border-radius:6px; background:var(--wash); }
   .mkf input[type=checkbox] { width:auto; margin:0 2px; }
@@ -3480,12 +3483,19 @@ function addArrow(m) {
 map.on('zoomend', () => { if (marks.some(m => m.type === 'arrow')) renderMarks(); }); // heads keep their size on screen
 
 const pinIcon = color => L.divIcon({ className: 'pin', html: `<span style="background:${color}"></span>`, iconSize: [16, 16], iconAnchor: [8, 19], tooltipAnchor: [8, -10] });
+// second placemark icon: a long narrow triangle (two equal sides), tip down on the point, tilted 15°; corners in px from the tip
+const TRI_PTS = [[0, 0], [-11.04, -21.89], [-1.38, -24.47]];
+const triSvg = (color, w = 18, h = 28) => `<svg width="${w}" height="${h}" viewBox="0 0 18 28"><polygon points="${TRI_PTS.map(([px, py]) => (14 + px) + ',' + (26 + py)).join(' ')}" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const triIcon = color => L.divIcon({ className: 'pintri', html: triSvg(color), iconSize: [18, 28], iconAnchor: [14, 26], tooltipAnchor: [0, -14] });
+const markIcon = m => m.icon === 'tri' ? triIcon(m.color) : pinIcon(m.color);
+// canvas: the triangle with its tip at (px, py), k = scale
+function triPath(x, px, py, k) { x.beginPath(); TRI_PTS.forEach(([a, b], i) => i ? x.lineTo(px + a * k, py + b * k) : x.moveTo(px + a * k, py + b * k)); x.closePath(); }
 
 function renderMarks() {
   markGroup.clearLayers();
   for (const m of shownMarks()) {
     if (m.type === 'pin') {
-      const mk = L.marker(m.pts[0], { icon: pinIcon(m.color), draggable: true });
+      const mk = L.marker(m.pts[0], { icon: markIcon(m), draggable: true });
       const cm = m.name ? addCapMarker(m, m.pts[0], cap => pinCapPos(cap.offsetWidth)) : null;
       if (cm) mk.on('drag', () => cm.setLatLng(mk.getLatLng())); // caption travels with the pin
       mk.on('dragend', () => { m.pts = [roundLL(mk.getLatLng())]; saveMarks(); refreshFrame(); });
@@ -3599,6 +3609,11 @@ function markRow(m) {
     nm.oninput = () => { m.name = nm.value; clearTimeout(liveT); liveT = setTimeout(renderMarks, 120); };
     nm.onchange = () => { clearTimeout(liveT); m.name = nm.value.trim(); marksChanged(); };
     row.append(col, nm);
+    if (m.type === 'pin') { // icon: pin or tilted triangle (the last one picked is used for new placemarks)
+      const ic = mkEl('button', { className: 'mkico', title: 'Icon · click to change', innerHTML: m.icon === 'tri' ? triSvg('#fff', 10, 15) : '📍' });
+      ic.onclick = () => { m.icon = m.icon === 'tri' ? 'pin' : 'tri'; store('pinicon', m.icon); marksChanged(); };
+      row.append(ic);
+    }
     if (m.cap) { // caption text size
       const fs = mkEl('input', { className: 'fs', type: 'number', min: 6, max: 60, value: m.cap.fs || CAP_FS, title: 'Caption text size (px)' });
       fs.onchange = () => { m.cap.fs = Math.max(6, Math.min(60, +fs.value || CAP_FS)); fs.value = m.cap.fs; marksChanged(); };
@@ -3706,7 +3721,7 @@ map.on('click', e => {
   if (drawMode === 'arrow') { drawPts.push(roundLL(e.latlng)); if (drawPts.length >= 2) finishArrow(); else drawPreview(); return; }
   const n = marks.filter(m => m.type === 'pin').length + 1;
   const name = prompt('Placemark name:', 'Placemark ' + n);
-  if (name !== null) addMark({ type: 'pin', name: name.trim(), color: $('mkcolor').value, w: 3, pts: [roundLL(e.latlng)] });
+  if (name !== null) addMark({ type: 'pin', name: name.trim(), color: $('mkcolor').value, w: 3, pts: [roundLL(e.latlng)], ...(recall('pinicon', 'pin') === 'tri' ? { icon: 'tri' } : {}) });
 });
 map.on('mousemove', e => { if ((drawMode === 'path' || drawMode === 'arrow') && drawPts.length) drawPreview(e.latlng); });
 map.on('dblclick', () => { if (drawMode === 'path') finishPath(); });
@@ -3796,9 +3811,12 @@ function drawMarks(x, proj, s) {
   const r = 7 * s, a = Math.PI / 4;
   for (const m of marks) if (m.type === 'pin') {
     const p = proj(m.pts[0]), cy = p.y - r * Math.SQRT2;
-    x.beginPath(); x.moveTo(p.x, p.y);
-    x.lineTo(p.x + r * Math.cos(a), cy + r * Math.sin(a));
-    x.arc(p.x, cy, r, a, Math.PI - a, true); x.closePath();
+    if (m.icon === 'tri') { triPath(x, p.x, p.y, s); x.lineJoin = 'round'; }
+    else {
+      x.beginPath(); x.moveTo(p.x, p.y);
+      x.lineTo(p.x + r * Math.cos(a), cy + r * Math.sin(a));
+      x.arc(p.x, cy, r, a, Math.PI - a, true); x.closePath();
+    }
     x.fillStyle = m.color; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2 * s; x.stroke();
     if (m.name) { // same white box as on the map
       const c = m.cap && m.cap.dx != null ? [m.cap.dx * s, m.cap.dy * s] : pinCapPos(capSize(m).w, s);
@@ -4251,9 +4269,9 @@ function legendItems(u) {
   }
   const seen = new Set(); // each placemark and path by its own name and colour (repeats shown once)
   for (const m of u.marks || []) {
-    const t = (m.name || '').trim() || (m.type === 'pin' ? 'Placemark' : 'Path'), k = [m.type, t, m.color].join('|');
+    const t = (m.name || '').trim() || (m.type === 'pin' ? 'Placemark' : 'Path'), k = [m.type, t, m.color, m.icon || ''].join('|');
     if (seen.has(k)) continue; seen.add(k);
-    it.push(m.type === 'pin' ? { t, sym: 'pin', c: m.color } : { t, sym: 'line', c: m.color });
+    it.push(m.type === 'pin' ? { t, sym: m.icon === 'tri' ? 'ptri' : 'pin', c: m.color } : { t, sym: 'line', c: m.color });
   }
   const rows = new Set(); // merged layers can give the same row twice (e.g. Embankment): keep the first
   return it.filter(i => { const k = [i.t, i.c, i.sym, !!i.dash].join('|'); return !rows.has(k) && rows.add(k); });
@@ -4357,6 +4375,9 @@ function drawLegend(x, used, left, bottom, fs, maxH) {
     else if (it.sym === 'pin') { // small map pin, as on the map: point at the bottom, round head
       const pr = r * 0.9, py = cy + pr * 0.7, hy = py - pr * Math.SQRT2, a = Math.PI / 4;
       x.moveTo(cx, py); x.lineTo(cx + pr * Math.cos(a), hy + pr * Math.sin(a)); x.arc(cx, hy, pr, a, Math.PI - a, true); x.closePath(); x.fill(); x.stroke();
+    } else if (it.sym === 'ptri') { // tilted triangle placemark, centred in the symbol space
+      const k = f * 0.85 / 24.5; triPath(x, cx + 5.5 * k, cy + 12.25 * k, k); x.strokeStyle = '#fff'; x.lineWidth = Math.max(1, f * 0.08); x.fill(); x.stroke();
+      x.strokeStyle = '#333'; x.lineWidth = ol * 0.6; x.stroke();
     } else if (it.sym === 'area') {
       const ah = f * 0.6;
       x.rect(sx, cy - ah / 2, sw, ah);
