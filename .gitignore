@@ -10,22 +10,12 @@
 !sat-image-bd-icon-180x180.png
 !sat-image-bd-icon-192x192.png
 !sat-image-bd-icon-512x512.png
-# map layer data loaded by index.html
-!bwdb-structures.js
-!bwdb-wl-stations.js
-!haor-boundaries.js
-!haors-52-29.js
+# public map layer data loaded by index.html
+# (the BWDB works layers - canals, embankments, bank protection, dredging, structures, WL stations, haors, polders,
+#  JICA works - are NOT published: the site loads them from the BWDB portal for signed-in BWDB users)
 !bd-rivers.js
 !bd-major-rivers.js
 !bd-roads.js
-!polders.js
-!jica-works.js
-!jica-structures.js
-!canals.js
-!embankments.js
-!bank-protection.js
-!dredging.js
-!canal-structures.js
 !district-names.js
 !contours.js
 !suggest-lists.js
