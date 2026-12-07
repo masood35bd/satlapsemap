@@ -2538,6 +2538,17 @@ function areaLabelPt(rings, sb, R, p0, s) { // sb: screen box [x0, y0, x1, y1]
 }
 // name spot for a line: the middle of its longest stretch inside the frame (kept mx/my px from the edges)
 // (the line's segments are clipped to the frame, so long straight segments with few corner points still count)
+function linePtAt(pts, fr) { // screen polyline [x, y, x, y, …]: the point at fraction fr of its length and the direction there; null if too short
+  let len = 0; for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  if (!(len > 1)) return null;
+  let acc = 0; const want = len * fr;
+  for (let i = 2; i < pts.length; i += 2) {
+    const dx = pts[i] - pts[i - 2], dy = pts[i + 1] - pts[i - 1], l = Math.hypot(dx, dy);
+    if (l && acc + l >= want) { const t = (want - acc) / l, p = { x: pts[i - 2] + dx * t, y: pts[i - 1] + dy * t }; return { p, q: { x: p.x + dx, y: p.y + dy } }; }
+    acc += l;
+  }
+  return null;
+}
 function lineLabelPt(sp, R, mx, my) { // sp: screen polylines [x, y, x, y, …]; returns { p, q, len } or null
   const X0 = R[0] + mx, Y0 = R[1] + my, X1 = R[0] + R[2] - mx, Y1 = R[1] + R[3] - my;
   if (X1 <= X0 || Y1 <= Y0) return null;
@@ -2723,7 +2734,7 @@ $('palmenu').onclick = e => {
 };
 document.addEventListener('click', e => { if (!e.target.closest('#palmenu')) $('palmenu').hidden = true; });
 function drawContour(x, proj, s, W, H, b) {
-  return drawLines(x, proj, s, W, H, b, extra.contour.data, rv => contourClass(rv.z)[1], rv => Math.abs(rv.z % 5) < 1e-9 ? 1.6 : 0.8, 'contournames', '#ffe0b2', false);
+  return drawLines(x, proj, s, W, H, b, extra.contour.data, rv => contourClass(rv.z)[1], rv => Math.abs(rv.z % 5) < 1e-9 ? 1.6 : 0.8, 'contournames', '#ffe0b2', false, true);
 }
 const contourPopup = rv => `<b>Contour</b><table class="bwpop nosugg"><tr><td>Height</td><td>${esc(String(rv.z))} m MSL</td></tr>` +
   '<tr><td>Layer</td><td>Elevation contour</td></tr></table>';
@@ -2798,7 +2809,7 @@ function cstrPopup(d) {
   return layerPopup('Canal structures', d[2] || d[3] || 'Structure', { Type: d[3], 'Project/Scheme': d[8], Status: d[5], 'No of vent': d[7] },
     [['Work', d[4]], ['Polder', d[6]], ['Description', d[9]], ['Remarks', d[10]]], layerFoot('Canal structures') + `<tr><td>Lat, lon</td><td>${d[0]}, ${d[1]}</td></tr>`);
 }
-function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor, onePerName) { // returns [{ rv, sp: screen polylines }] for click tests
+function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor, onePerName, every = false) { // every: label each line piece inside the frame (contour heights); // returns [{ rv, sp: screen polylines }] for click tests
   const shown = [], lk = layerKey(list);
   x.lineJoin = x.lineCap = 'round';
   x.strokeStyle = typeof color === 'function' ? '#fff' : color; // a function gives each line its own colour
@@ -2822,7 +2833,34 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
     if (sp.length) shown.push({ rv, sp, off });
   }
   x.setLineDash([]);
-  if ($(namesId).checked) { // names turned along the river, skipping overlaps and rivers too short on screen
+  if (every && $(namesId).checked) { // contour heights: a label on every line inside the frame, turned along it
+    const fs = Math.round(10 * s), boxes = [], R = nameRect(W, H);
+    x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center';
+    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)';
+    for (const { rv, sp, off } of shown) {
+      if (off || !rv.n) continue;
+      const tw = x.measureText(rv.n).width;
+      x.fillStyle = typeof color === 'function' ? color(rv) : textColor; // in the line's own colour
+      const runs = []; // the stretches of each line inside the frame (points in a row inside it)
+      for (const pts of sp) { let run = []; for (let i = 0; i < pts.length; i += 2) { if (inRect({ x: pts[i], y: pts[i + 1] }, R)) run.push(pts[i], pts[i + 1]); else if (run.length) { runs.push(run); run = []; } } if (run.length) runs.push(run); }
+      for (const pts of runs) {
+        if (pts.length < 4) continue;
+        // the middle of the line first, then spots either side of it, until one fits inside the frame without overlapping
+        for (const fr of [0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95]) {
+          const at = linePtAt(pts, fr); if (!at) break;
+          let ang = Math.atan2(at.q.y - at.p.y, at.q.x - at.p.x); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+          const hw = (Math.abs(Math.cos(ang)) * tw + Math.abs(Math.sin(ang)) * fs) / 2, hh = (Math.abs(Math.sin(ang)) * tw + Math.abs(Math.cos(ang)) * fs) / 2;
+          if (!inRect(at.p, R, hw, hh)) continue;
+          const bx = [at.p.x - hw, at.p.y - hh, hw * 2, hh * 2];
+          if (boxes.some(o => bx[0] < o[0] + o[2] && bx[0] + bx[2] > o[0] && bx[1] < o[1] + o[3] && bx[1] + bx[3] > o[1])) continue;
+          boxes.push(bx);
+          x.save(); x.translate(at.p.x, at.p.y); x.rotate(ang); x.strokeText(rv.n, 0, 0); x.fillText(rv.n, 0, 0); x.restore();
+          break;
+        }
+      }
+    }
+    x.textAlign = 'left';
+  } else if ($(namesId).checked) { // names turned along the river, skipping overlaps and rivers too short on screen
     const fs = Math.round(11 * s), boxes = [], R = nameRect(W, H), named = new Set();
     x.font = `italic ${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center';
     x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = textColor;
