@@ -2805,7 +2805,7 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
     if (typeof color === 'function') x.strokeStyle = color(rv);
     const sp = [];
     const dotted = rv.w === 'Char', prop = rv.st === 'Proposed'; // dotted chars, dashed proposed works
-    const [pw, pd] = lineLook(x, typeof color === 'function' ? color(rv) : color, dotted || prop, lw * s, dotted ? [2 * s, 3 * s] : prop ? [6 * s, 4 * s] : []);
+    const [pw, pd] = lineLook(x, typeof color === 'function' ? color(rv) : color, dotted || prop, lw * s, dotted ? [2 * s, 3 * s] : prop ? [6 * s, 4 * s] : [], lk);
     x.lineWidth = pw; x.setLineDash(pd);
     x.beginPath();
     rv.p.forEach((p, k) => {
@@ -4232,12 +4232,9 @@ function legendItems(u) {
   if (has(u.haor)) it.push({ t: 'Haor (Haor Masterplan)', sym: 'area', c: HAOR_COLOR, a: haorA });
   if (has(u.polder)) it.push({ t: 'Coastal polder', sym: 'area', c: POLDER_COLOR, a: polA });
   if (has(u.distn)) it.push({ t: 'District boundary', sym: 'line', c: DIST_COLOR, dash: true });
-  if (has(u.contour)) for (const [w, c] of CONTOUR_CLASS) if (u.contour.some(s => contourClass(s.rv.z)[0] === w)) it.push({ t: "Contour, " + w + " MSL", sym: "line", c });
-  if (has(u.major)) {
-    for (const [w, c] of MAJOR_CLASS) if (u.major.some(s => s.rv.w === w)) it.push(w === 'Char' ? { t: 'Char (island)', sym: 'line', c, dot: true }
-      : { t: w === 'Canal' ? 'Canal (BD_Rivers)' : 'River, ' + w.replace(/m\b/g, ' m').replace(/\s+/g, ' '), sym: 'line', c });
-    if (u.major.some(s => !MAJOR_CC[s.rv.w])) it.push({ t: 'River', sym: 'line', c: MAJOR_COLOR });
-  }
+  // one row each for the class-coloured layers: a line in the colours of the classes shown (lk: the row's key for hiding and line style)
+  if (has(u.contour)) { const cs = CONTOUR_CLASS.filter(([w]) => u.contour.some(s => contourClass(s.rv.z)[0] === w)).map(c => c[1]); it.push({ t: 'Contour (m MSL)', sym: 'line', c: cs[0], cs, lk: 'contour' }); }
+  if (has(u.major)) { const cs = MAJOR_CLASS.filter(([w]) => u.major.some(s => s.rv.w === w)).map(c => c[1]); if (u.major.some(s => !MAJOR_CC[s.rv.w])) cs.push(MAJOR_COLOR); it.push({ t: 'BD_Rivers', sym: 'line', c: cs[0], cs, lk: 'major' }); }
   if (has(u.river)) it.push({ t: 'River (Rivers of Bangladesh)', sym: 'line', c: RIVER_COLOR });
   if (has(u.roads)) { const cs = new Set(u.roads.map(s => s.rv.c)); ROAD_CLASS.forEach(([t, c], i) => { if (cs.has(i)) it.push({ t, sym: 'line', c }); }); }
   workRows('canal');
@@ -4271,8 +4268,8 @@ if (!frameLay.lines) frameLay.lines = {}; // line type / width picked in the pre
 const lineKey = (c, dashed) => (hex6(c) || c) + (dashed ? '|d' : ''); // by original colour; proposed/dotted lines kept apart
 const LINE_DASH = { solid: () => [], dash: w => [3 * w, 3 * w], long: w => [6 * w, 3 * w], dot: w => [0.01, 2.2 * w], dashdot: w => [3 * w, 2.5 * w, 0.01, 2.5 * w] }; // round line ends
 // a line's width and dash pattern on a saved map (canvas px); w and dash are the layer's own, x the canvas being drawn on
-function lineLook(x, c, dashed, w, dash) {
-  const o = x._styled && frameLay.lines[lineKey(c, dashed)];
+function lineLook(x, c, dashed, w, dash, lk) { // lk: the layer, for layers with one legend row (style set for the whole layer)
+  const o = x._styled && ((lk && frameLay.lines['layer|' + lk]) || frameLay.lines[lineKey(c, dashed)]);
   if (!o) return [w, dash];
   const nw = w * (o.w || 1);
   return [nw, o.d ? LINE_DASH[o.d](nw) : dash.map(v => v * (o.w || 1))];
@@ -4293,7 +4290,7 @@ function recolorCtx(x) {
   }
   return x;
 }
-const legKey = i => [i.t, i.c, i.sym, !!i.dash].join('|');
+const legKey = i => i.lk ? 'layer|' + i.lk : [i.t, i.c, i.sym, !!i.dash].join('|');
 // a row unticked in the save preview also hides its features there: u is one feature in the shape legendItems() reads
 const rowOff = (x, u) => !!x._styled && frameLay.legOff.length > 0 && legendItems(u).some(i => frameLay.legOff.includes(legKey(i)));
 const layerKey = list => Object.keys(extra).find(k => extra[k] && extra[k].data === list); // which layer a data list belongs to
@@ -4332,7 +4329,7 @@ function drawLegend(x, used, left, bottom, fs, maxH) {
   let sw = f * 1.4;
   const off = new Set(frameLay.legOff);
   let items = legendItems(used).filter(i => !off.has(legKey(i))) // rows unticked in the preview are left out
-    .map(i => ({ ...i, c: recolor(i.c), ls: frameLay.lines[lineKey(i.c, !!(i.dash || i.dot))] })); // colour and line style picked in the preview
+    .map(i => ({ ...i, c: recolor(i.c), cs: i.cs && i.cs.map(recolor), ls: frameLay.lines[i.lk ? 'layer|' + i.lk : lineKey(i.c, !!(i.dash || i.dot))] })); // colour and line style picked in the preview
   const fit = Math.floor((maxH - pad * 2) / row) - 1; // one row for the heading
   if (!items.length || fit < 1) return;
   items = items.slice(0, fit);
@@ -4373,7 +4370,12 @@ function drawLegend(x, used, left, bottom, fs, maxH) {
       if (it.ls && it.ls.d) x.setLineDash(LINE_DASH[it.ls.d](lw));
       else if (it.dash) { x.setLineDash([f * 0.35, f * 0.22]); x.lineCap = 'butt'; } else if (it.dot) x.setLineDash([f * 0.05, f * 0.25]);
       x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = lw + Math.max(1, f * 0.08); x.stroke();
-      x.strokeStyle = it.c; x.lineWidth = lw; x.stroke();
+      if (it.cs && it.cs.length > 1) { // one row for a class-coloured layer: the line in each class colour in turn
+        x.save(); x.lineWidth = lw; const seg = (sw - lw) / it.cs.length;
+        it.cs.forEach((c, k) => { x.beginPath(); x.rect(sx + lw / 2 + seg * k, cy - row, seg + (k < it.cs.length - 1 ? 0.5 : lw), row * 2); x.save(); x.clip();
+          x.beginPath(); x.moveTo(sx + lw / 2, cy); x.lineTo(sx + sw - lw / 2, cy); x.strokeStyle = c; x.stroke(); x.restore(); });
+        x.restore();
+      } else { x.strokeStyle = it.c; x.lineWidth = lw; x.stroke(); }
     }
     x.setLineDash([]); x.fillStyle = '#000'; x.fillText(it.t, sx + sw + pad, cy);
   });
@@ -4826,6 +4828,12 @@ function openMapPreview(f) {
         lb.append(cb, Object.assign(document.createElement('span'), { className: 'lt', textContent: it.t, title: it.t }));
         row.appendChild(lb);
         const orig = hex6(it.c);
+        if (it.cs) { // one row for a class-coloured layer: its colours as a bar; line type and width for the whole layer
+          row.appendChild(Object.assign(document.createElement('span'), { className: 'sw', style: `width:26px;height:12px;background:${palBar(it.cs)}` }));
+          el.appendChild(row);
+          row.insertBefore(lineRow('layer|' + it.lk, cb.disabled || !cb.checked), row.lastChild);
+          continue;
+        }
         if (orig) { // colour picker: recolours this row and the matching features on the saved map
           const col = Object.assign(document.createElement('input'), { type: 'color', value: hex6(recolor(orig)) || orig, title: 'Colour on the saved map · double-click for the original' });
           row.classList.toggle('chg', !!frameLay.colors[orig]);
