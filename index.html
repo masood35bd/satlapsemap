@@ -2885,11 +2885,10 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
   if (every && $(namesId).checked) { // contour heights: a label on every line inside the frame, turned along it
     const fs = Math.round(10 * s), boxes = [], R = nameRect(W, H);
     x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center';
-    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)';
+    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(255,255,255,.85)'; x.fillStyle = '#000'; // black heights on a white halo
     for (const { rv, sp, off } of shown) {
       if (off || !rv.n) continue;
       const tw = x.measureText(rv.n).width;
-      x.fillStyle = typeof color === 'function' ? color(rv) : textColor; // in the line's own colour
       const runs = []; // the stretches of each line inside the frame (points in a row inside it)
       for (const pts of sp) { let run = []; for (let i = 0; i < pts.length; i += 2) { if (inRect({ x: pts[i], y: pts[i + 1] }, R)) run.push(pts[i], pts[i + 1]); else if (run.length) { runs.push(run); run = []; } } if (run.length) runs.push(run); }
       for (const pts of runs) {
