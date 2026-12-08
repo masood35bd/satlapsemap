@@ -141,6 +141,12 @@
   @keyframes locpulse { 50% { opacity:.35; } }
   .trkbtn a.on { background:#1e88e5; color:#fff; } .trkbtn a.on.paused { background:#fff; color:#1e88e5; box-shadow:inset 0 0 0 2px #1e88e5; }
   .meico svg { display:block; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .recbtn { position:relative; }
+  .recbtn a { color:#e53935; } .recbtn a.rec { background:#e53935; color:#fff; animation:locpulse 1.6s infinite; } .recbtn a.recp { background:#fff; color:#ff6d00; box-shadow:inset 0 0 0 2px #ff6d00; }
+  .recmenu { position:absolute; left:36px; top:0; z-index:1000; display:flex; flex-direction:column; gap:5px; padding:7px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.45); white-space:nowrap; }
+  .recmenu[hidden] { display:none; }
+  .recmenu .rmh { font-size:12px; font-weight:600; color:var(--muted); }
+  .recmenu button { margin:0; padding:6px 10px; font-size:13px; text-align:left; }
   #mapwrap:fullscreen { width:100%; height:100%; background:#0b1118; }
   #status, .status { font-size:12px; color:var(--muted); margin-top:10px; min-height:32px; white-space:pre-wrap; }
   #ovst { font-size:12px; color:var(--muted); min-height:16px; margin-top:4px; }
@@ -5145,46 +5151,23 @@ const LocCtl = L.Control.extend({
 });
 new LocCtl().addTo(map);
 
-// ---- "Follow me" button (under My location): shows where you are all the time while travelling, with the way you came
-const trk = { id: null, follow: true, grp: null, acc: null, dot: null, line: null, lock: null, last: null };
+// ---- "Follow me" button (under My location): shows where you are all the time while travelling, with the way you came (not saved)
+const trk = { id: null, follow: true, grp: null, acc: null, dot: null, line: null, last: null };
 const meIcon = hd => L.divIcon({ className: 'meico', iconSize: [26, 26], iconAnchor: [13, 13],
   html: `<svg width="26" height="26" viewBox="0 0 26 26">${hd == null ? '' : `<path d="M13 1 L18 10 L8 10 Z" fill="#1e88e5" stroke="#fff" stroke-width="1.2" transform="rotate(${Math.round(hd)} 13 13)"/>`}<circle cx="13" cy="13" r="7" fill="#1e88e5" stroke="#fff" stroke-width="2.5"/></svg>` });
-async function wakeOn() { // keep the phone screen on while following
-  try { trk.lock = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; if (trk.lock) trk.lock.addEventListener('release', () => { trk.lock = null; }); } catch (e) { trk.lock = null; }
+// keep the phone screen on while following or recording
+let wakeLk = null;
+async function wakeSync() {
+  const want = trk.id != null || rec.state === 'rec';
+  if (want && !wakeLk && navigator.wakeLock && document.visibilityState === 'visible') {
+    try { wakeLk = await navigator.wakeLock.request('screen'); wakeLk.addEventListener('release', () => { wakeLk = null; }); } catch (e) { wakeLk = null; }
+  } else if (!want && wakeLk) { wakeLk.release().catch(() => {}); wakeLk = null; }
 }
-// the trail is also kept as a path in the "My tracks" folder of My placemarks & paths (saved every 20 s and when stopping)
-function recPoint(ll) {
-  if (trk.norec) return;
-  trk.pts.push([+ll[0].toFixed(6), +ll[1].toFixed(6)]);
-  if (!trk.mark) {
-    if (trk.pts.length < 2) return;
-    let f = folders.find(x => x.name === 'My tracks');
-    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'My tracks', open: true, hidden: false }; folders.push(f); }
-    const d = new Date(), name = 'Track ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + d.toTimeString().slice(0, 5);
-    addMark({ type: 'path', name, color: '#ff6d00', w: 3, pts: trk.pts, fid: f.id, cap: { show: false, dx: 0, dy: -60 } });
-    trk.mark = marks[marks.length - 1]; trk.saved = Date.now();
-    setStatus(`Recording this trip as "${name}" in My tracks`);
-    return;
-  }
-  if (!recMark()) { trk.norec = true; return; } // deleted while travelling: stop recording it
-  if (Date.now() - trk.saved > 20000) recSave();
-}
-// the track's entry in marks (found again by id if the list was reloaded, e.g. by cloud sync)
-function recMark() {
-  if (!trk.mark) return null;
-  const m = marks.find(x => x.id === trk.mark.id); if (!m) return null;
-  if (m !== trk.mark) { if (m.pts.length > trk.pts.length) trk.pts = m.pts; else m.pts = trk.pts; trk.mark = m; }
-  return m;
-}
-function recSave() { if (recMark()) { trk.saved = Date.now(); marksChanged(); } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') recSave(); }); // phone locked / app switched
 function trackStop(btn) {
   if (trk.id != null) navigator.geolocation.clearWatch(trk.id);
   trk.id = null; trk.last = null; if (trk.grp) trk.grp.remove(); trk.grp = null;
-  if (trk.lock) { trk.lock.release().catch(() => {}); trk.lock = null; }
   btn.classList.remove('on', 'paused', 'busy'); btn.title = 'Follow my location while travelling';
-  recSave(); const m = recMark(); trk.mark = null;
-  setStatus(m ? `Stopped. Track "${m.name}" (${fmtLen(markLen(m))}) saved in My tracks.` : 'Stopped following your location.');
+  wakeSync(); setStatus('Stopped following your location.');
 }
 function trackStart(btn) {
   if (!locReady()) return;
@@ -5194,7 +5177,7 @@ function trackStart(btn) {
   trk.line = L.polyline([], { color: '#1e88e5', weight: 3, opacity: .75, dashArray: '6 6', interactive: false }).addTo(trk.grp);
   trk.acc = L.circle([0, 0], { radius: 1, color: '#1e88e5', weight: 1, fillOpacity: .12, interactive: false });
   trk.dot = L.marker([0, 0], { icon: meIcon(null), interactive: false, keyboard: false, zIndexOffset: 2000 });
-  wakeOn(); trk.seen = false; trk.pts = []; trk.mark = null; trk.norec = false;
+  trk.seen = false;
   const fix = p => {
     if (trk.id == null) return; // stopped meanwhile
     btn.classList.remove('busy');
@@ -5203,9 +5186,10 @@ function trackStart(btn) {
     if (first) { trk.acc.addTo(trk.grp); trk.dot.addTo(trk.grp); }
     trk.acc.setLatLng(ll).setRadius(acc); trk.dot.setLatLng(ll);
     trk.dot.setIcon(meIcon(sp > 0.7 && p.coords.heading != null && !isNaN(p.coords.heading) ? p.coords.heading : null));
-    if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; recPoint(ll); } // the way you came (fixes within 5 m skipped)
+    if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; } // the way you came (fixes within 5 m skipped)
     if (first) map.setView(ll, Math.max(map.getZoom(), 15)); else if (trk.follow) map.panTo(ll, { animate: true });
-    setStatus(`Following your location (about ${Math.round(acc)} m)` + (sp != null && sp > 0.7 ? ` · ${(sp * 3.6).toFixed(0)} km/h` : '') + (trk.follow ? '' : ' · map moved: click ➤ to centre again'));
+    setStatus(`Following your location (about ${Math.round(acc)} m)` + (sp != null && sp > 0.7 ? ` · ${(sp * 3.6).toFixed(0)} km/h` : '')
+      + (rec.state === 'rec' && recMark() ? ` · recording ${fmtLen(markLen(rec.mark))}` : '') + (trk.follow ? '' : ' · map moved: click ➤ to centre again'));
   };
   trk.id = navigator.geolocation.watchPosition(fix, err => {
     if (trk.id == null) return;
@@ -5214,10 +5198,11 @@ function trackStart(btn) {
     // no position yet: a quicker network fix meanwhile, so the dot shows up; GPS takes over when ready
     if (!trk.seen) navigator.geolocation.getCurrentPosition(fix, () => {}, { enableHighAccuracy: false, timeout: 30000, maximumAge: 300000 });
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 });
+  wakeSync();
 }
 // dragging the map stops it following (the dot still moves); the button then centres it again
 map.on('dragstart', () => { if (trk.id != null && trk.follow) { trk.follow = false; trk.btn.classList.add('paused'); trk.btn.title = 'Centre on my location again · double-click to stop'; } });
-document.addEventListener('visibilitychange', () => { if (trk.id != null && document.visibilityState === 'visible' && !trk.lock) wakeOn(); }); // the screen lock ends when the page is hidden
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeSync(); else recSave(); }); // the screen lock ends when the page is hidden; a recording is saved then
 const TrackCtl = L.Control.extend({
   options: { position: 'topleft' },
   onAdd() {
@@ -5228,7 +5213,7 @@ const TrackCtl = L.Control.extend({
     L.DomEvent.on(a, 'click', e => {
       L.DomEvent.preventDefault(e);
       if (trk.id == null) return trackStart(a);
-      if (!trk.follow) { trk.follow = true; a.classList.remove('paused'); a.title = 'Following your location · click to stop'; if (trk.last || trk.dot) map.panTo(trk.dot.getLatLng()); return; }
+      if (!trk.follow) { trk.follow = true; a.classList.remove('paused'); a.title = 'Following your location · click to stop'; map.panTo(trk.dot.getLatLng()); return; }
       trackStop(a);
     });
     L.DomEvent.on(a, 'dblclick', e => { L.DomEvent.preventDefault(e); if (trk.id != null) trackStop(a); });
@@ -5236,6 +5221,111 @@ const TrackCtl = L.Control.extend({
   }
 });
 new TrackCtl().addTo(map);
+
+// ---- "Record my track" button (under Follow me): Start / Pause / Stop; the trip is saved as a path in the "My tracks" folder
+// of My placemarks & paths (every 20 s, when the page is hidden, on pause and on stop). After a pause the track goes on as a new piece.
+const rec = { state: 'idle', id: null, mark: null, seg: null, first: null, last: null, saved: 0, grp: null, live: null, btn: null, menu: null };
+const REC_COLOR = '#ff6d00';
+// the track's entry in marks (found again by id if the list was reloaded, e.g. by cloud sync)
+function recMark() {
+  if (!rec.mark) return null;
+  const m = marks.find(x => x.id === rec.mark.id); if (!m) return null;
+  if (m !== rec.mark) { // a fresh copy: keep the points recorded since the last save
+    const parts = m.parts || [m.pts], k = parts.length - 1;
+    if (rec.seg) { if (rec.seg.length >= parts[k].length) { if (m.parts) m.parts[k] = rec.seg; else m.pts = rec.seg; } else rec.seg = parts[k]; }
+    rec.mark = m;
+  }
+  return m;
+}
+function recSave() {
+  const m = recMark(); if (!m) return;
+  if (m.parts) m.pts = m.parts.reduce((a, c) => c.length > a.length ? c : a); // pts = longest piece
+  rec.saved = Date.now(); marksChanged();
+}
+function recPoint(ll) {
+  const q = [+ll[0].toFixed(6), +ll[1].toFixed(6)];
+  if (!rec.mark) { // no track yet: it is made once there are 2 good points
+    (rec.first = rec.first || []).push(q);
+    if (rec.first.length < 2) return;
+    let f = folders.find(x => x.name === 'My tracks');
+    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'My tracks', open: true, hidden: false }; folders.push(f); }
+    const d = new Date(), name = 'Track ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + d.toTimeString().slice(0, 5);
+    rec.seg = rec.first; rec.first = null;
+    addMark({ type: 'path', name, color: REC_COLOR, w: 3, pts: rec.seg, fid: f.id, cap: { show: false, dx: 0, dy: -60 } });
+    rec.mark = marks[marks.length - 1]; rec.saved = Date.now();
+    setStatus(`Recording "${name}" in My tracks`);
+  } else {
+    const m = recMark(); if (!m) { recEnd(false); setStatus('The track being recorded was deleted, so recording stopped.'); return; }
+    if (!rec.seg) { rec.seg = []; if (!m.parts) m.parts = [m.pts]; m.parts.push(rec.seg); } // first point after a pause: a new piece
+    rec.seg.push(q);
+    if (Date.now() - rec.saved > 20000) recSave();
+  }
+  if (rec.live) rec.live.setLatLngs(rec.mark ? partsOf(rec.mark) : [rec.first || []]);
+}
+function recWatch() {
+  rec.id = navigator.geolocation.watchPosition(p => {
+    if (rec.state !== 'rec') return;
+    const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
+    if (acc < 100 && (!rec.last || map.distance(rec.last, ll) > 5)) { rec.last = ll; recPoint(ll); } // fixes within 5 m skipped
+    if (trk.id == null) setStatus(`Recording${rec.mark ? ` "${rec.mark.name}" · ${fmtLen(markLen(rec.mark))}` : ''} (about ${Math.round(acc)} m)`);
+  }, err => {
+    if (rec.state !== 'rec') return;
+    if (err.code === 1) { recEnd(true); locProblem(err); return; }
+    if (trk.id == null) setStatus('Recording: waiting for your location… (turn on Location / GPS)');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 });
+}
+function recUI() {
+  const b = rec.btn; if (!b) return;
+  b.classList.toggle('rec', rec.state === 'rec'); b.classList.toggle('recp', rec.state === 'paused');
+  b.title = rec.state === 'rec' ? 'Recording my track · click for Pause / Stop' : rec.state === 'paused' ? 'Recording paused · click to resume or stop' : 'Record my track';
+  const [st, pa, so] = rec.menu.querySelectorAll('button');
+  st.textContent = rec.state === 'paused' ? '● Resume recording' : '● Start recording'; st.disabled = rec.state === 'rec';
+  pa.disabled = rec.state !== 'rec'; so.disabled = rec.state === 'idle';
+}
+function recStart() {
+  if (rec.state === 'rec' || !locReady()) return;
+  if (rec.state === 'idle') {
+    rec.mark = null; rec.seg = null; rec.first = null;
+    rec.grp = L.layerGroup().addTo(map);
+    rec.live = L.polyline([], { color: REC_COLOR, weight: 3, interactive: false }).addTo(rec.grp);
+    setStatus('Recording started: waiting for your location…');
+  } else { rec.seg = null; setStatus('Recording resumed'); } // a new piece after the pause
+  rec.state = 'rec'; rec.last = null; recWatch(); wakeSync(); recUI();
+}
+function recPause() {
+  if (rec.state !== 'rec') return;
+  if (rec.id != null) navigator.geolocation.clearWatch(rec.id); rec.id = null;
+  rec.state = 'paused'; rec.seg = null; rec.first = null; recSave(); wakeSync(); recUI();
+  setStatus(rec.mark ? `Recording paused · "${rec.mark.name}" ${fmtLen(markLen(rec.mark))} so far` : 'Recording paused');
+}
+function recEnd(report) {
+  if (rec.id != null) navigator.geolocation.clearWatch(rec.id); rec.id = null;
+  recSave(); const m = recMark();
+  rec.state = 'idle'; rec.mark = null; rec.seg = null; rec.first = null;
+  if (rec.grp) rec.grp.remove(); rec.grp = rec.live = null;
+  wakeSync(); recUI();
+  if (report) setStatus(m ? `Recording stopped. Track "${m.name}" (${fmtLen(markLen(m))}) saved in My tracks.` : 'Recording stopped (no track: too few points).');
+}
+const RecCtl = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd() {
+    const bar = L.DomUtil.create('div', 'leaflet-bar fsbtn locbtn recbtn'), a = L.DomUtil.create('a', '', bar);
+    a.href = '#'; rec.btn = a;
+    a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:middle"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>';
+    const menu = L.DomUtil.create('div', 'recmenu', bar); menu.hidden = true; rec.menu = menu;
+    menu.innerHTML = '<div class="rmh">Record my track</div><button type="button">● Start recording</button><button type="button">❚❚ Pause</button><button type="button">■ Stop and save</button>';
+    const [st, pa, so] = menu.querySelectorAll('button');
+    st.onclick = () => { menu.hidden = true; recStart(); };
+    pa.onclick = () => { menu.hidden = true; recPause(); };
+    so.onclick = () => { menu.hidden = true; recEnd(true); };
+    L.DomEvent.disableClickPropagation(bar); L.DomEvent.disableScrollPropagation(bar);
+    L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); recUI(); menu.hidden = !menu.hidden; });
+    document.addEventListener('click', e => { if (!bar.contains(e.target)) menu.hidden = true; });
+    recUI();
+    return bar;
+  }
+});
+new RecCtl().addTo(map);
 $('preview').onclick = () => toggleFull($('preview')); // click the preview to watch it full screen
 
 // ================= state + viewer =================
