@@ -5094,6 +5094,24 @@ new FullCtl().addTo(map);
 
 // ---- "My location" button (under full screen): centres the export frame on where you are
 let meMark = null;
+const SITE_HTTPS = 'https://masood35bd.github.io/satlapsemap/';
+// can this page ask for the location at all? (phones refuse it on http:// addresses)
+function locReady() {
+  if (!window.isSecureContext) {
+    if (confirm('Your location only works on the secure (https://) address of SatLapseMap.\n\nOpen ' + SITE_HTTPS + ' now?')) location.href = SITE_HTTPS;
+    return false;
+  }
+  if (!navigator.geolocation) { alert('This browser cannot share its location. Try Chrome or Safari.'); return false; }
+  return true;
+}
+// a clear message for each way the location can fail (a pop-up: the status line is easy to miss on a phone)
+function locProblem(err) {
+  const msg = err.code === 1
+    ? 'Location is blocked for SatLapseMap.\n\n1. Turn on Location (GPS) on your phone.\n2. Allow location for this site: tap the icon left of the address (or the browser menu > Settings > Site settings > Location) and choose Allow.\n   In the installed app: phone Settings > Apps > your browser > Permissions > Location > Allow.\n3. Reload the page and tap the button again.'
+    : err.code === 2 ? 'Your phone could not find its position. Turn on Location (GPS) and try again, ideally outdoors.'
+    : 'Finding your position took too long. Turn on Location (GPS), move to a place with open sky and try again.';
+  setStatus(msg.split('\n')[0]); alert(msg);
+}
 const LocCtl = L.Control.extend({
   options: { position: 'topleft' },
   onAdd() {
@@ -5103,9 +5121,9 @@ const LocCtl = L.Control.extend({
     L.DomEvent.disableClickPropagation(bar);
     L.DomEvent.on(a, 'click', e => {
       L.DomEvent.preventDefault(e);
-      if (!navigator.geolocation) { setStatus('Your browser cannot share its location.'); return; }
+      if (!locReady()) return;
       a.classList.add('busy'); setStatus('Finding your location…');
-      navigator.geolocation.getCurrentPosition(p => {
+      const got = p => {
         a.classList.remove('busy');
         const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
         map.setView(ll, Math.max(map.getZoom(), 15));
@@ -5115,10 +5133,12 @@ const LocCtl = L.Control.extend({
           L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).bindTooltip('You are here')
         ]).addTo(map);
         setStatus(`Your location (accurate to about ${Math.round(acc)} m)`);
-      }, err => {
-        a.classList.remove('busy');
-        setStatus(err.code === 1 ? 'Location blocked: allow location for this site in your browser, then try again.' : 'Could not find your location. Try again.');
-      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+      };
+      const fail = err => { a.classList.remove('busy'); locProblem(err); };
+      // GPS first; if it is slow (indoors, just switched on), a quicker network fix instead
+      navigator.geolocation.getCurrentPosition(got, err => err.code === 1 ? fail(err)
+        : navigator.geolocation.getCurrentPosition(got, fail, { enableHighAccuracy: false, timeout: 30000, maximumAge: 300000 }),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
     });
     return bar;
   }
@@ -5140,29 +5160,33 @@ function trackStop(btn) {
   setStatus('Stopped following your location.');
 }
 function trackStart(btn) {
-  if (!navigator.geolocation) { setStatus('Your browser cannot share its location.'); return; }
+  if (!locReady()) return;
   if (meMark) { meMark.remove(); meMark = null; }
   trk.follow = true; btn.classList.add('on', 'busy'); btn.title = 'Following your location · click to stop'; setStatus('Finding your location…');
   trk.grp = L.layerGroup().addTo(map);
   trk.line = L.polyline([], { color: '#1e88e5', weight: 3, opacity: .75, dashArray: '6 6', interactive: false }).addTo(trk.grp);
   trk.acc = L.circle([0, 0], { radius: 1, color: '#1e88e5', weight: 1, fillOpacity: .12, interactive: false });
   trk.dot = L.marker([0, 0], { icon: meIcon(null), interactive: false, keyboard: false, zIndexOffset: 2000 });
-  wakeOn();
-  trk.id = navigator.geolocation.watchPosition(p => {
+  wakeOn(); trk.seen = false;
+  const fix = p => {
+    if (trk.id == null) return; // stopped meanwhile
     btn.classList.remove('busy');
     const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy, sp = p.coords.speed;
-    const first = !trk.last;
+    const first = !trk.seen; trk.seen = true;
     if (first) { trk.acc.addTo(trk.grp); trk.dot.addTo(trk.grp); }
     trk.acc.setLatLng(ll).setRadius(acc); trk.dot.setLatLng(ll);
     trk.dot.setIcon(meIcon(sp > 0.7 && p.coords.heading != null && !isNaN(p.coords.heading) ? p.coords.heading : null));
     if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; } // the way you came (fixes within 5 m skipped)
     if (first) map.setView(ll, Math.max(map.getZoom(), 15)); else if (trk.follow) map.panTo(ll, { animate: true });
     setStatus(`Following your location (about ${Math.round(acc)} m)` + (sp != null && sp > 0.7 ? ` · ${(sp * 3.6).toFixed(0)} km/h` : '') + (trk.follow ? '' : ' · map moved: click ➤ to centre again'));
-  }, err => {
-    btn.classList.remove('busy');
-    if (err.code === 1) { trackStop(btn); setStatus('Location blocked: allow location for this site in your browser, then try again.'); }
-    else setStatus('Waiting for your location…');
-  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 3000 });
+  };
+  trk.id = navigator.geolocation.watchPosition(fix, err => {
+    if (trk.id == null) return;
+    if (err.code === 1) { trackStop(btn); locProblem(err); return; }
+    setStatus('Waiting for your location… (turn on Location / GPS)');
+    // no position yet: a quicker network fix meanwhile, so the dot shows up; GPS takes over when ready
+    if (!trk.seen) navigator.geolocation.getCurrentPosition(fix, () => {}, { enableHighAccuracy: false, timeout: 30000, maximumAge: 300000 });
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 });
 }
 // dragging the map stops it following (the dot still moves); the button then centres it again
 map.on('dragstart', () => { if (trk.id != null && trk.follow) { trk.follow = false; trk.btn.classList.add('paused'); trk.btn.title = 'Centre on my location again · double-click to stop'; } });
