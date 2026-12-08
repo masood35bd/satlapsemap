@@ -74,21 +74,18 @@
   #about .small { font-size:11.5px; color:var(--muted); }
   #about form { text-align:right; margin:4px 0 0; }
   #about form button { width:auto; margin:0; padding:6px 18px; }
-  h1.brand #bwdbbtn { margin:0; width:auto; padding:3px 10px; font-size:12px; font-weight:600; background:transparent; color:var(--acc); border:1px solid var(--line); border-radius:12px; }
-  h1.brand #bwdbbtn:hover { border-color:var(--acc); }
-  h1.brand .hbtns button.attn { outline:2px solid #ffb300; outline-offset:1px; } /* BWDB: a ticked works layer is waiting for sign-in */
   /* optional Google sign-in: a button beside About, and a small account window */
   h1.brand #signbtn { margin:0; width:auto; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:3px 10px; font-size:12px; font-weight:600; background:transparent; color:var(--acc); border:1px solid var(--line); border-radius:12px; }
   h1.brand #signbtn:hover { border-color:var(--acc); }
   h1.brand #installbtn { margin:0; width:auto; padding:3px 10px; font-size:12px; font-weight:600; background:var(--acc); color:#04201a; border:1px solid var(--acc); border-radius:12px; }
-  #acct, #bwdbdlg { max-width:min(400px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:20px 22px 16px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.55; }
-  #acct::backdrop, #bwdbdlg::backdrop { background:rgba(0,0,0,.6); }
-  #acct h2, #bwdbdlg h2 { margin:0 0 8px; font-size:17px; text-transform:none; letter-spacing:0; color:var(--text); display:flex; align-items:center; gap:10px; }
+  #acct { max-width:min(400px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:20px 22px 16px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.55; }
+  #acct::backdrop { background:rgba(0,0,0,.6); }
+  #acct h2 { margin:0 0 8px; font-size:17px; text-transform:none; letter-spacing:0; color:var(--text); display:flex; align-items:center; gap:10px; }
   #acct h2 img { width:30px; height:30px; border-radius:50%; }
-  #acct p, #bwdbdlg p { margin:0 0 10px; }
-  #acct .small, #bwdbdlg .small { font-size:11.5px; color:var(--muted); }
-  #acct .btns, #bwdbdlg .btns { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:6px; }
-  #acct .btns button, #bwdbdlg .btns button { width:auto; margin:0; padding:6px 14px; }
+  #acct p { margin:0 0 10px; }
+  #acct .small { font-size:11.5px; color:var(--muted); }
+  #acct .btns { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:6px; }
+  #acct .btns button { width:auto; margin:0; padding:6px 14px; }
   h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; }
   label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
   input, select, button { width:100%; padding:8px; border-radius:6px; border:1px solid var(--line); background:var(--field); color:var(--text); font:inherit; }
@@ -366,18 +363,10 @@
 <script>/* apply the saved light/dark theme before the page draws, so it doesn't flash */
 try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
 </script>
-<script>/* BWDB portal sign-in window (see "BWDB works layers"): pass the portal's answer to the map page, then close without loading the map */
-if (window.name === 'bwdbauth' && /(^|[#&])(access_token|error)=/.test(location.hash)) {
-  const h = location.hash.slice(1);
-  try { window.opener && window.opener.postMessage({ bwdbAuth: h }, location.origin); } catch (e) {}
-  try { localStorage.setItem('stl.bwdbCb', JSON.stringify({ h, t: Date.now() })); } catch (e) {} // in case the portal cut the link to the opener
-  history.replaceState(null, '', location.pathname); window.close(); window.stop(); document.write('');
-}
-</script>
 </head>
 <body>
 <aside>
-  <h1 class="brand"><img src="sat-image-bd-icon-192x192.png" alt="" width="32" height="32">SatLapseMap<span class="hbtns"><button id="aboutbtn" type="button" title="What is SatLapseMap?">About</button><button id="signbtn" type="button" title="Optional: sign in with Google to keep your placemarks and settings on every device" hidden>Sign in</button><button id="bwdbbtn" type="button" title="BWDB staff: sign in with your BWDB portal account to see the BWDB works layers">BWDB</button><button id="installbtn" type="button" title="Install SatLapseMap as an app on this computer: its own window, Start menu and taskbar icon" hidden>Install</button></span></h1>
+  <h1 class="brand"><img src="sat-image-bd-icon-192x192.png" alt="" width="32" height="32">SatLapseMap<span class="hbtns"><button id="aboutbtn" type="button" title="What is SatLapseMap?">About</button><button id="signbtn" type="button" title="Optional: sign in with Google to keep your placemarks and settings on every device" hidden>Sign in</button><button id="installbtn" type="button" title="Install SatLapseMap as an app on this computer: its own window, Start menu and taskbar icon" hidden>Install</button></span></h1>
   <dialog id="acct" aria-labelledby="accthd">
     <h2 id="accthd"><img id="acctpic" alt="" hidden><span id="acctname">Sign in (optional)</span></h2>
     <div id="acctout">
@@ -391,17 +380,6 @@ if (window.name === 'bwdbauth' && /(^|[#&])(access_token|error)=/.test(location.
       <button id="acctgo" type="button">Sign in with Google</button>
       <button id="acctoff" type="button" class="sec" hidden>Sign out</button>
       <button id="acctclose" type="button" class="sec">Close</button>
-    </div>
-  </dialog>
-  <dialog id="bwdbdlg" aria-labelledby="bwdbhd">
-    <h2 id="bwdbhd">BWDB works layers</h2>
-    <p>Canals &amp; khals, embankments, bank protection, dredging, BWDB and canal structures, WL stations, haors, polders and the river training works are BWDB data. They are kept on the BWDB GIS portal and shown here only to people who sign in with a BWDB portal account.</p>
-    <p class="small">The sign-in happens on the BWDB portal's own page; this site never sees your password. Rivers, roads, districts and contours work without signing in.</p>
-    <p id="bwdbstat" class="small"></p>
-    <div class="btns">
-      <button id="bwdbgo" type="button">Sign in with BWDB portal</button>
-      <button id="bwdboff" type="button" class="sec" hidden>Sign out</button>
-      <button id="bwdbclose" type="button" class="sec">Close</button>
     </div>
   </dialog>
   <dialog id="whodlg" aria-labelledby="whohd">
@@ -2351,58 +2329,17 @@ Object.keys(GROUPS).forEach(g => {
   cb.onchange = () => { store('ov-' + g, cb.checked); ovVersion++; refreshOverlays().then(() => frames.length && showItem(pos)); };
 });
 
-// ---- BWDB works layers: kept on the BWDB ArcGIS portal (hosted feature layers shared with the BWDB organization) and loaded
-// from there for people who sign in with a BWDB portal account. Their data files are not published with the site any more;
-// the base layers (rivers, roads, district names, contours) still are. Sign-in is OAuth with the portal's own login page,
-// for the app "SatLapseMap web app" registered in the portal with the redirect addresses below; the token stays in this tab.
-const BWDB_PORTAL = 'https://gisportal.bwdb.gov.bd/portal', BWDB_APP_ID = '4eCKSTun9wBjPStF';
-const BWDB_REDIRECTS = ['https://masood35bd.github.io/satlapsemap/', 'http://localhost:8765/'];
+// ---- BWDB works layers: kept on the BWDB ArcGIS portal (hosted feature layers shared publicly) and loaded from there
+// when first switched on. Their data files are not published with the site; the base layers (rivers, roads, district
+// names, contours) still are.
 const bwdbSvc = n => `https://gisportal.bwdb.gov.bd/server/rest/services/Hosted/${n}/FeatureServer/0`;
-const bwdbHere = () => BWDB_REDIRECTS.find(r => r === location.origin + location.pathname.replace(/index\.html$/, ''));
-let bwdbAuth = (() => { try { const a = JSON.parse(sessionStorage.getItem('stl.bwdbAuth')); return a && a.exp > Date.now() + 60000 ? a : null; } catch (e) { return null; } })();
-const bwdbStatus = t => { $('bwdbstat').textContent = t; };
-function bwdbShow() {
-  $('bwdbbtn').textContent = bwdbAuth ? 'BWDB ✓' : 'BWDB';
-  $('bwdbgo').hidden = !!bwdbAuth; $('bwdboff').hidden = !bwdbAuth;
-  bwdbStatus(bwdbAuth ? `Signed in to the BWDB portal${bwdbAuth.user ? ' as ' + bwdbAuth.user : ''}. The BWDB works layers load when you tick them.`
-    : bwdbHere() ? '' : 'BWDB sign-in works on masood35bd.github.io/satlapsemap.');
-}
-function bwdbNeed(label) { setOv(`${label}: sign in with your BWDB portal account to see this layer (BWDB button at the top).`); $('bwdbbtn').classList.add('attn'); }
-function bwdbSignIn() {
-  const ru = bwdbHere(); if (!ru) { bwdbShow(); return; }
-  const w = window.open(`${BWDB_PORTAL}/sharing/rest/oauth2/authorize?client_id=${BWDB_APP_ID}&response_type=token&expiration=480&redirect_uri=${encodeURIComponent(ru)}`,
-    'bwdbauth', 'width=520,height=680');
-  bwdbStatus(w ? 'Sign in on the BWDB portal page that opened…' : 'The sign-in window was blocked: allow pop-ups for this site and try again.');
-}
-function bwdbAnswer(h) { // the portal's answer, from the sign-in window: access_token, expires_in, username (or error)
-  const p = new URLSearchParams(h);
-  if (!p.get('access_token')) { bwdbStatus('Sign-in was not completed' + (p.get('error_description') ? ': ' + p.get('error_description') : '.')); return; }
-  bwdbAuth = { token: p.get('access_token'), user: p.get('username') || '', exp: Date.now() + (+p.get('expires_in') || 7200) * 1000 };
-  try { sessionStorage.setItem('stl.bwdbAuth', JSON.stringify(bwdbAuth)); } catch (e) {}
-  $('bwdbbtn').classList.remove('attn'); bwdbShow(); setOv('');
-  if ($('ov-bwdb').checked) setBwdb(); // load the layers that are already ticked
-  for (const k of EXTRA_KEYS) if (BWDB_REMOTE[k] && layerOn(k)) setExtra(k);
-}
-window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.bwdbAuth) bwdbAnswer(e.data.bwdbAuth); });
-window.addEventListener('storage', e => {
-  if (e.key !== 'stl.bwdbCb' || !e.newValue) return;
-  try { const c = JSON.parse(e.newValue); localStorage.removeItem('stl.bwdbCb'); if (Date.now() - c.t < 60000 && !bwdbAuth) bwdbAnswer(c.h); } catch (x) {}
-});
-function bwdbSignOut() { bwdbAuth = null; try { sessionStorage.removeItem('stl.bwdbAuth'); } catch (e) {} location.reload(); } // reload drops the loaded data too
-$('bwdbbtn').onclick = () => { bwdbShow(); $('bwdbdlg').showModal(); };
-$('bwdbgo').onclick = bwdbSignIn; $('bwdboff').onclick = bwdbSignOut; $('bwdbclose').onclick = () => $('bwdbdlg').close();
-bwdbShow();
 // all features of a portal layer as GeoJSON (WGS 84), 2000 at a time
 async function bwdbFetch(name) {
-  if (!bwdbAuth || bwdbAuth.exp < Date.now()) throw new Error('signin');
   const out = [];
   for (let off = 0; ;) {
-    const body = new URLSearchParams({ where: '1=1', outFields: '*', outSR: '4326', f: 'geojson', orderByFields: 'objectid', resultOffset: off, resultRecordCount: 2000, token: bwdbAuth.token });
+    const body = new URLSearchParams({ where: '1=1', outFields: '*', outSR: '4326', f: 'geojson', orderByFields: 'objectid', resultOffset: off, resultRecordCount: 2000 });
     const j = await (await fetch(bwdbSvc(name) + '/query', { method: 'POST', body })).json();
-    if (j.error) {
-      if ([498, 499].includes(j.error.code)) { bwdbAuth = null; try { sessionStorage.removeItem('stl.bwdbAuth'); } catch (e) {} bwdbShow(); throw new Error('signin'); }
-      throw new Error(j.error.code === 403 ? 'your BWDB portal account has no access to it' : j.error.message);
-    }
+    if (j.error) throw new Error(j.error.message || 'error ' + j.error.code);
     const fs = j.features || []; out.push(...fs); off += fs.length;
     if (!fs.length || (fs.length < 2000 && !(j.properties && j.properties.exceededTransferLimit))) return out;
   }
@@ -2435,11 +2372,10 @@ const BWDB_REMOTE = { // layer key -> [portal layer, converter]
   bwdb: ['BWDB_hydraulic_structures', fromRows(['name', 'type', 'scheme', 'year', 'status', 'division', 'district', 'upazila', 'structure_id', 'region', 'circle', 'zone',
     'union_name', 'village', 'no_of_vent', 'vent_height', 'vent_width', 'vent_dia', 'gate_type', 'invert_level'])],
 };
-async function bwdbLoad(k, label) { // the layer's data from the portal, or null (not signed in / failed: message shown)
-  if (!bwdbAuth) { bwdbNeed(label); return null; }
+async function bwdbLoad(k, label) { // the layer's data from the portal, or null (failed: message shown)
   setOv(`Loading ${label} from the BWDB portal…`);
   try { const d = BWDB_REMOTE[k][1](await bwdbFetch(BWDB_REMOTE[k][0])); setOv(''); return d; }
-  catch (e) { if (e.message === 'signin') bwdbNeed(label); else setOv(`${label}: could not load from the BWDB portal (${e.message}).`); return null; }
+  catch (e) { setOv(`${label}: could not load from the BWDB portal (${e.message}).`); return null; }
 }
 
 // ---- BWDB hydraulic structures (points, from the BWDB portal)
@@ -2453,7 +2389,7 @@ const cellKey = (i, j) => i * 10000 + j; // 0.1° grid cells
 function ensureBwdb() { // load the structures from the BWDB portal only when the layer is first switched on
   if (bwdbData.length) return Promise.resolve(true);
   return bwdbLoading || (bwdbLoading = bwdbLoad('bwdb', 'BWDB structures').then(d => {
-    if (!d) { bwdbLoading = null; return false; } // try again on the next tick (e.g. after signing in)
+    if (!d) { bwdbLoading = null; return false; } // try again on the next tick
     bwdbData = d;
     for (const r of bwdbData) {
       const k = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10));
