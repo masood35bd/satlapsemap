@@ -5319,7 +5319,12 @@ const RecCtl = L.Control.extend({
     pa.onclick = () => { menu.hidden = true; recPause(); };
     so.onclick = () => { menu.hidden = true; recEnd(true); };
     L.DomEvent.disableClickPropagation(bar); L.DomEvent.disableScrollPropagation(bar);
-    L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); recUI(); menu.hidden = !menu.hidden; });
+    L.DomEvent.on(a, 'click', e => {
+      L.DomEvent.preventDefault(e); recUI(); menu.hidden = !menu.hidden; if (menu.hidden) return;
+      menu.style.top = '0px'; // opens beside the button; upwards when the map has no room below (status line at the bottom)
+      const over = menu.getBoundingClientRect().bottom - (map.getContainer().getBoundingClientRect().bottom - 46);
+      if (over > 0) menu.style.top = -Math.min(over, menu.offsetHeight - 30) + 'px';
+    });
     document.addEventListener('click', e => { if (!bar.contains(e.target)) menu.hidden = true; });
     recUI();
     return bar;
