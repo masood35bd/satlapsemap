@@ -139,6 +139,8 @@
   .fsbtn a { font-size:16px; font-weight:700; cursor:pointer; }
   .locbtn a { color:#1e88e5; } .locbtn a.busy { animation:locpulse 1s infinite; }
   @keyframes locpulse { 50% { opacity:.35; } }
+  .trkbtn a.on { background:#1e88e5; color:#fff; } .trkbtn a.on.paused { background:#fff; color:#1e88e5; box-shadow:inset 0 0 0 2px #1e88e5; }
+  .meico svg { display:block; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
   #mapwrap:fullscreen { width:100%; height:100%; background:#0b1118; }
   #status, .status { font-size:12px; color:var(--muted); margin-top:10px; min-height:32px; white-space:pre-wrap; }
   #ovst { font-size:12px; color:var(--muted); min-height:16px; margin-top:4px; }
@@ -5122,6 +5124,67 @@ const LocCtl = L.Control.extend({
   }
 });
 new LocCtl().addTo(map);
+
+// ---- "Follow me" button (under My location): shows where you are all the time while travelling, with the way you came
+const trk = { id: null, follow: true, grp: null, acc: null, dot: null, line: null, lock: null, last: null };
+const meIcon = hd => L.divIcon({ className: 'meico', iconSize: [26, 26], iconAnchor: [13, 13],
+  html: `<svg width="26" height="26" viewBox="0 0 26 26">${hd == null ? '' : `<path d="M13 1 L18 10 L8 10 Z" fill="#1e88e5" stroke="#fff" stroke-width="1.2" transform="rotate(${Math.round(hd)} 13 13)"/>`}<circle cx="13" cy="13" r="7" fill="#1e88e5" stroke="#fff" stroke-width="2.5"/></svg>` });
+async function wakeOn() { // keep the phone screen on while following
+  try { trk.lock = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; if (trk.lock) trk.lock.addEventListener('release', () => { trk.lock = null; }); } catch (e) { trk.lock = null; }
+}
+function trackStop(btn) {
+  if (trk.id != null) navigator.geolocation.clearWatch(trk.id);
+  trk.id = null; trk.last = null; if (trk.grp) trk.grp.remove(); trk.grp = null;
+  if (trk.lock) { trk.lock.release().catch(() => {}); trk.lock = null; }
+  btn.classList.remove('on', 'paused', 'busy'); btn.title = 'Follow my location while travelling';
+  setStatus('Stopped following your location.');
+}
+function trackStart(btn) {
+  if (!navigator.geolocation) { setStatus('Your browser cannot share its location.'); return; }
+  if (meMark) { meMark.remove(); meMark = null; }
+  trk.follow = true; btn.classList.add('on', 'busy'); btn.title = 'Following your location · click to stop'; setStatus('Finding your location…');
+  trk.grp = L.layerGroup().addTo(map);
+  trk.line = L.polyline([], { color: '#1e88e5', weight: 3, opacity: .75, dashArray: '6 6', interactive: false }).addTo(trk.grp);
+  trk.acc = L.circle([0, 0], { radius: 1, color: '#1e88e5', weight: 1, fillOpacity: .12, interactive: false });
+  trk.dot = L.marker([0, 0], { icon: meIcon(null), interactive: false, keyboard: false, zIndexOffset: 2000 });
+  wakeOn();
+  trk.id = navigator.geolocation.watchPosition(p => {
+    btn.classList.remove('busy');
+    const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy, sp = p.coords.speed;
+    const first = !trk.last;
+    if (first) { trk.acc.addTo(trk.grp); trk.dot.addTo(trk.grp); }
+    trk.acc.setLatLng(ll).setRadius(acc); trk.dot.setLatLng(ll);
+    trk.dot.setIcon(meIcon(sp > 0.7 && p.coords.heading != null && !isNaN(p.coords.heading) ? p.coords.heading : null));
+    if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; } // the way you came (fixes within 5 m skipped)
+    if (first) map.setView(ll, Math.max(map.getZoom(), 15)); else if (trk.follow) map.panTo(ll, { animate: true });
+    setStatus(`Following your location (about ${Math.round(acc)} m)` + (sp != null && sp > 0.7 ? ` · ${(sp * 3.6).toFixed(0)} km/h` : '') + (trk.follow ? '' : ' · map moved: click ➤ to centre again'));
+  }, err => {
+    btn.classList.remove('busy');
+    if (err.code === 1) { trackStop(btn); setStatus('Location blocked: allow location for this site in your browser, then try again.'); }
+    else setStatus('Waiting for your location…');
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 3000 });
+}
+// dragging the map stops it following (the dot still moves); the button then centres it again
+map.on('dragstart', () => { if (trk.id != null && trk.follow) { trk.follow = false; trk.btn.classList.add('paused'); trk.btn.title = 'Centre on my location again · double-click to stop'; } });
+document.addEventListener('visibilitychange', () => { if (trk.id != null && document.visibilityState === 'visible' && !trk.lock) wakeOn(); }); // the screen lock ends when the page is hidden
+const TrackCtl = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd() {
+    const bar = L.DomUtil.create('div', 'leaflet-bar fsbtn locbtn trkbtn'), a = L.DomUtil.create('a', '', bar);
+    a.href = '#'; a.title = 'Follow my location while travelling'; trk.btn = a;
+    a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:middle" fill="currentColor"><path d="M21 3 L3 10.5 L10.5 13.5 L13.5 21 Z"/></svg>';
+    L.DomEvent.disableClickPropagation(bar);
+    L.DomEvent.on(a, 'click', e => {
+      L.DomEvent.preventDefault(e);
+      if (trk.id == null) return trackStart(a);
+      if (!trk.follow) { trk.follow = true; a.classList.remove('paused'); a.title = 'Following your location · click to stop'; if (trk.last || trk.dot) map.panTo(trk.dot.getLatLng()); return; }
+      trackStop(a);
+    });
+    L.DomEvent.on(a, 'dblclick', e => { L.DomEvent.preventDefault(e); if (trk.id != null) trackStop(a); });
+    return bar;
+  }
+});
+new TrackCtl().addTo(map);
 $('preview').onclick = () => toggleFull($('preview')); // click the preview to watch it full screen
 
 // ================= state + viewer =================
