@@ -5152,12 +5152,39 @@ const meIcon = hd => L.divIcon({ className: 'meico', iconSize: [26, 26], iconAnc
 async function wakeOn() { // keep the phone screen on while following
   try { trk.lock = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; if (trk.lock) trk.lock.addEventListener('release', () => { trk.lock = null; }); } catch (e) { trk.lock = null; }
 }
+// the trail is also kept as a path in the "My tracks" folder of My placemarks & paths (saved every 20 s and when stopping)
+function recPoint(ll) {
+  if (trk.norec) return;
+  trk.pts.push([+ll[0].toFixed(6), +ll[1].toFixed(6)]);
+  if (!trk.mark) {
+    if (trk.pts.length < 2) return;
+    let f = folders.find(x => x.name === 'My tracks');
+    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'My tracks', open: true, hidden: false }; folders.push(f); }
+    const d = new Date(), name = 'Track ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + d.toTimeString().slice(0, 5);
+    addMark({ type: 'path', name, color: '#ff6d00', w: 3, pts: trk.pts, fid: f.id, cap: { show: false, dx: 0, dy: -60 } });
+    trk.mark = marks[marks.length - 1]; trk.saved = Date.now();
+    setStatus(`Recording this trip as "${name}" in My tracks`);
+    return;
+  }
+  if (!recMark()) { trk.norec = true; return; } // deleted while travelling: stop recording it
+  if (Date.now() - trk.saved > 20000) recSave();
+}
+// the track's entry in marks (found again by id if the list was reloaded, e.g. by cloud sync)
+function recMark() {
+  if (!trk.mark) return null;
+  const m = marks.find(x => x.id === trk.mark.id); if (!m) return null;
+  if (m !== trk.mark) { if (m.pts.length > trk.pts.length) trk.pts = m.pts; else m.pts = trk.pts; trk.mark = m; }
+  return m;
+}
+function recSave() { if (recMark()) { trk.saved = Date.now(); marksChanged(); } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') recSave(); }); // phone locked / app switched
 function trackStop(btn) {
   if (trk.id != null) navigator.geolocation.clearWatch(trk.id);
   trk.id = null; trk.last = null; if (trk.grp) trk.grp.remove(); trk.grp = null;
   if (trk.lock) { trk.lock.release().catch(() => {}); trk.lock = null; }
   btn.classList.remove('on', 'paused', 'busy'); btn.title = 'Follow my location while travelling';
-  setStatus('Stopped following your location.');
+  recSave(); const m = recMark(); trk.mark = null;
+  setStatus(m ? `Stopped. Track "${m.name}" (${fmtLen(markLen(m))}) saved in My tracks.` : 'Stopped following your location.');
 }
 function trackStart(btn) {
   if (!locReady()) return;
@@ -5167,7 +5194,7 @@ function trackStart(btn) {
   trk.line = L.polyline([], { color: '#1e88e5', weight: 3, opacity: .75, dashArray: '6 6', interactive: false }).addTo(trk.grp);
   trk.acc = L.circle([0, 0], { radius: 1, color: '#1e88e5', weight: 1, fillOpacity: .12, interactive: false });
   trk.dot = L.marker([0, 0], { icon: meIcon(null), interactive: false, keyboard: false, zIndexOffset: 2000 });
-  wakeOn(); trk.seen = false;
+  wakeOn(); trk.seen = false; trk.pts = []; trk.mark = null; trk.norec = false;
   const fix = p => {
     if (trk.id == null) return; // stopped meanwhile
     btn.classList.remove('busy');
@@ -5176,7 +5203,7 @@ function trackStart(btn) {
     if (first) { trk.acc.addTo(trk.grp); trk.dot.addTo(trk.grp); }
     trk.acc.setLatLng(ll).setRadius(acc); trk.dot.setLatLng(ll);
     trk.dot.setIcon(meIcon(sp > 0.7 && p.coords.heading != null && !isNaN(p.coords.heading) ? p.coords.heading : null));
-    if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; } // the way you came (fixes within 5 m skipped)
+    if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; recPoint(ll); } // the way you came (fixes within 5 m skipped)
     if (first) map.setView(ll, Math.max(map.getZoom(), 15)); else if (trk.follow) map.panTo(ll, { animate: true });
     setStatus(`Following your location (about ${Math.round(acc)} m)` + (sp != null && sp > 0.7 ? ` · ${(sp * 3.6).toFixed(0)} km/h` : '') + (trk.follow ? '' : ' · map moved: click ➤ to centre again'));
   };
