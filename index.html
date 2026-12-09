@@ -5227,7 +5227,18 @@ function trackStart(btn) {
 }
 // dragging the map stops it following (the dot still moves); the button then centres it again
 map.on('dragstart', () => { if (trk.id != null && trk.follow) { trk.follow = false; trk.btn.classList.add('paused'); trk.btn.title = 'Centre on my location again · double-click to stop'; } });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeSync(); else recSave(); }); // the screen lock ends when the page is hidden; a recording is saved then
+// the screen lock ends when the page is hidden; a recording is saved then. The phone gives a hidden page no GPS, so if the page was
+// away longer than the point interval, the track goes on as a new piece: a break, not a straight line across the part not recorded
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    wakeSync();
+    if (rec.state === 'rec' && rec.hidAt && Date.now() - rec.hidAt > (+$('recint').value || 20) * 1000) {
+      rec.seg = null; rec.first = null; rec.last = null; rec.lastT = 0; rec.pend = null;
+      setStatus('Recording goes on as a new piece (no GPS while the app was in the background)');
+    }
+    rec.hidAt = 0;
+  } else { recFlush(); recSave(); if (rec.state === 'rec') rec.hidAt = Date.now(); }
+});
 const TrackCtl = L.Control.extend({
   options: { position: 'topleft' },
   onAdd() {
