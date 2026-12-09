@@ -148,7 +148,7 @@
   #nearbox .nbadm { margin:3px 0 2px; font-size:13px; }
   #nearbox .nbt { margin-top:5px; color:#8fd3ff; font-size:11px; }
   #nearbox .nbi { margin-top:1px; overflow-wrap:anywhere; }
-  #nearbox .nbs { color:#ff5252; } #nearbox .nbr { color:#4fc3f7; font-weight:700; }
+  #nearbox .nbs { color:#ff5252; } #nearbox .nbr { color:#4fc3f7; font-weight:700; } #nearbox .nbd { color:#ffd54f; white-space:nowrap; }
   #nearbox .nbn { color:#aab4c0; }
   .recbtn { position:relative; }
   .recbtn a { color:#e53935; } .recbtn a.rec { background:#e53935; color:#fff; animation:locpulse 1.6s infinite; } .recbtn a.recp { background:#fff; color:#ff6d00; box-shadow:inset 0 0 0 2px #ff6d00; }
@@ -5299,8 +5299,8 @@ function nearUpdate(ll, force) {
     b.querySelector('.nbc').innerHTML =
       `<div class="nbadm">${u ? `<b>${esc(u[0])}</b>, ${esc(u[1])}` : '<span class="nbn">Outside the upazila boundaries</span>'}</div>` +
       // only the names of what is within 500 m, nearest first (nothing near: nothing shown); ● BWDB structure, ≈ river
-      st.slice(0, 5).map(([r, d]) => `<div class="nbi" title="BWDB structure, ${m(d)}"><span class="nbs">●</span> ${esc(r[2] || r[3] || 'Structure')}</div>`).join('') +
-      rivers.slice(0, 4).map(([n, d]) => `<div class="nbi" title="River, ${m(d)}"><span class="nbr">≈</span> ${esc(n)}</div>`).join('');
+      st.slice(0, 5).map(([r, d]) => `<div class="nbi" title="BWDB structure, ${m(d)}"><span class="nbs">●</span> ${esc(r[2] || r[3] || 'Structure')} <span class="nbd">${m(d)}</span></div>`).join('') +
+      rivers.slice(0, 4).map(([n, d]) => `<div class="nbi" title="River, ${m(d)}"><span class="nbr">≈</span> ${esc(n)} <span class="nbd">${m(d)}</span></div>`).join('');
   });
 }
 
