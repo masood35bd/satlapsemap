@@ -280,7 +280,7 @@
     box-shadow:inset 0 1px 0 rgba(255,255,255,.45), inset 0 -2px 0 rgba(0,0,0,.18), 0 3px 0 #164f96, 0 5px 10px rgba(0,0,0,.28);
     transition:transform .12s, box-shadow .12s, background .2s; -webkit-tap-highlight-color:transparent; }
   details.panel > summary::-webkit-details-marker { display:none; }
-  details.panel > summary::after { content:'▾'; font-size:15px; line-height:1; transition:transform .3s ease; }
+  details.panel > summary::after { content:'▾'; font-size:24px; line-height:.8; transition:transform .3s ease; }
   details.panel:not([open]) > summary::after, details.panel.closing > summary::after { transform:rotate(-90deg); }
   details.panel > summary:hover { background:linear-gradient(180deg, #4f9cf2 0%, #2479d8 48%, #1b63bd 100%); }
   details.panel > summary:active { transform:translateY(2px); box-shadow:inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.18), 0 1px 0 #164f96, 0 2px 5px rgba(0,0,0,.25); }
@@ -330,8 +330,8 @@
   .mk input.nm { flex:1; min-width:0; }
   .mk input.wd, .mk input.fs { width:40px; padding:4px 2px 4px 5px; }
   .mk input[type=color] { width:16px; height:26px; padding:0; border:none; background:none; flex:0 0 16px; }
-  .mk button { width:auto; margin:0; padding:4px 7px; font-weight:400; }
-  .mk button.mkico { padding:2px 5px; line-height:0; font-size:13px; }
+  .mk button { width:auto; margin:0; padding:2px 7px; font-weight:400; font-size:17px; line-height:1.3; } /* bigger icons in the row buttons */
+  .mk button.mkico { padding:2px 6px; line-height:1.3; font-size:17px; }
   .mk button.mkico svg { display:inline-block; }
   .pintri svg { display:block; filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   .mk .len { color:var(--muted); white-space:nowrap; }
@@ -3770,7 +3770,7 @@ function markRow(m) {
     nm.onchange = () => { clearTimeout(liveT); m.name = nm.value.trim(); marksChanged(); };
     row.append(col, nm);
     if (m.type === 'pin') { // icon: pin or tilted triangle (the last one picked is used for new placemarks)
-      const ic = mkEl('button', { className: 'mkico', title: 'Icon · click to change', innerHTML: m.icon === 'tri' ? triSvg('#fff', 10, 15) : '📍' });
+      const ic = mkEl('button', { className: 'mkico', title: 'Icon · click to change', innerHTML: m.icon === 'tri' ? triSvg('#fff', 13, 20) : '📍' });
       ic.onclick = () => { m.icon = m.icon === 'tri' ? 'pin' : 'tri'; store('pinicon', m.icon); marksChanged(); };
       row.append(ic);
     }
