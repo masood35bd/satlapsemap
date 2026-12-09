@@ -148,7 +148,7 @@
   #nearbox .nbadm { margin:3px 0 2px; font-size:13px; }
   #nearbox .nbt { margin-top:5px; color:#8fd3ff; font-size:11px; }
   #nearbox .nbi { margin-top:1px; overflow-wrap:anywhere; }
-  #nearbox .nbd { color:#ffd54f; white-space:nowrap; }
+  #nearbox .nbs { color:#ff5252; } #nearbox .nbr { color:#4fc3f7; font-weight:700; }
   #nearbox .nbn { color:#aab4c0; }
   .recbtn { position:relative; }
   .recbtn a { color:#e53935; } .recbtn a.rec { background:#e53935; color:#fff; animation:locpulse 1.6s infinite; } .recbtn a.recp { background:#fff; color:#ff6d00; box-shadow:inset 0 0 0 2px #ff6d00; }
@@ -157,6 +157,8 @@
   .recmenu .rmh { font-size:12px; font-weight:600; color:var(--muted); }
   .recmenu button { margin:0; padding:6px 10px; font-size:13px; text-align:left; }
   #mapwrap:fullscreen { width:100%; height:100%; background:#0b1118; }
+  #mapwrap.mapfull { position:fixed !important; inset:0 !important; width:100vw !important; height:100vh !important; height:100dvh !important; max-height:none !important; margin:0 !important; z-index:5000; background:#0b1118; }
+  body.mapfullbody { overflow:hidden !important; }
   #status, .status { font-size:12px; color:var(--muted); margin-top:10px; min-height:32px; white-space:pre-wrap; }
   #ovst { font-size:12px; color:var(--muted); min-height:16px; margin-top:4px; }
   progress { width:100%; height:8px; margin-top:6px; }
@@ -5099,11 +5101,19 @@ const FullCtl = L.Control.extend({
     const box = L.DomUtil.create('div', 'leaflet-bar fsbtn'), a = L.DomUtil.create('a', '', box);
     a.href = '#'; a.title = 'Full screen map (Esc to exit)'; a.textContent = '⛶';
     L.DomEvent.disableClickPropagation(box);
-    L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); toggleFull($('mapwrap')); });
-    document.addEventListener('fullscreenchange', () => {
-      const on = document.fullscreenElement === $('mapwrap');
-      a.textContent = on ? '✕' : '⛶'; a.title = on ? 'Exit full screen (Esc)' : 'Full screen map (Esc to exit)';
-    });
+    // the map fills the window (works on every phone, iPhone too); where the browser allows it, real full screen hides its bars as well
+    const w = $('mapwrap'), isOn = () => w.classList.contains('mapfull');
+    const show = on => { a.textContent = on ? '✕' : '⛶'; a.title = on ? 'Exit full screen (Esc)' : 'Full screen map (Esc to exit)'; };
+    const setFull = on => {
+      w.classList.toggle('mapfull', on); document.body.classList.toggle('mapfullbody', on); show(on);
+      const fe = document.fullscreenElement || document.webkitFullscreenElement;
+      if (on && !fe) { const r = w.requestFullscreen ? w.requestFullscreen() : w.webkitRequestFullscreen && w.webkitRequestFullscreen(); if (r && r.catch) r.catch(() => {}); }
+      if (!on && fe === w) { const r = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen && document.webkitExitFullscreen(); if (r && r.catch) r.catch(() => {}); }
+    };
+    L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); setFull(!isOn()); });
+    const left = () => { if (isOn() && !(document.fullscreenElement || document.webkitFullscreenElement)) setFull(false); }; // Esc / back left real full screen
+    document.addEventListener('fullscreenchange', left); document.addEventListener('webkitfullscreenchange', left);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOn()) setFull(false); });
     return box;
   }
 });
@@ -5288,8 +5298,9 @@ function nearUpdate(ll, force) {
     const m = d => d < 1 ? '0 m' : Math.round(d) + ' m';
     b.querySelector('.nbc').innerHTML =
       `<div class="nbadm">${u ? `<b>${esc(u[0])}</b>, ${esc(u[1])}` : '<span class="nbn">Outside the upazila boundaries</span>'}</div>` +
-      `<div class="nbt">BWDB structures within ${NEAR_M} m</div>` + (st.length ? st.slice(0, 5).map(([r, d]) => `<div class="nbi"><span class="nbd">${m(d)}</span> ${esc(r[2] || 'Structure')}<span class="nbn"> · ${esc(r[3] || '')}</span></div>`).join('') + (st.length > 5 ? `<div class="nbn">+${st.length - 5} more</div>` : '') : '<div class="nbn">None</div>') +
-      `<div class="nbt">Rivers within ${NEAR_M} m</div>` + (rivers.length ? rivers.slice(0, 4).map(([n, d]) => `<div class="nbi"><span class="nbd">${m(d)}</span> ${esc(n)}</div>`).join('') : '<div class="nbn">None</div>');
+      // only the names of what is within 500 m, nearest first (nothing near: nothing shown); ● BWDB structure, ≈ river
+      st.slice(0, 5).map(([r, d]) => `<div class="nbi" title="BWDB structure, ${m(d)}"><span class="nbs">●</span> ${esc(r[2] || r[3] || 'Structure')}</div>`).join('') +
+      rivers.slice(0, 4).map(([n, d]) => `<div class="nbi" title="River, ${m(d)}"><span class="nbr">≈</span> ${esc(n)}</div>`).join('');
   });
 }
 
