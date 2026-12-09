@@ -27,6 +27,20 @@
 <meta name="twitter:image" content="https://sat-image-bd.site.je/og-image.jpg">
 <meta name="twitter:title" content="SatLapseMap">
 <meta name="twitter:description" content="Watch rivers, chars, haors and towns change from 1989 to today. Build satellite timelapses and save high-resolution maps, right in your browser.">
+<!-- the core of Leaflet's layout, in case leaflet.css cannot load (offline): keeps the map and its buttons in view; leaflet.css overrides it -->
+<style>
+  .leaflet-container { overflow:hidden; }
+  .leaflet-pane, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow, .leaflet-tile-container, .leaflet-pane > svg, .leaflet-pane > canvas, .leaflet-zoom-box, .leaflet-image-layer, .leaflet-layer { position:absolute; left:0; top:0; }
+  .leaflet-tile { visibility:hidden; } .leaflet-tile-loaded { visibility:inherit; }
+  .leaflet-pane { z-index:400; } .leaflet-tile-pane { z-index:200; } .leaflet-overlay-pane { z-index:400; } .leaflet-marker-pane { z-index:600; } .leaflet-tooltip-pane { z-index:650; } .leaflet-popup-pane { z-index:700; }
+  .leaflet-top, .leaflet-bottom { position:absolute; z-index:1000; pointer-events:none; }
+  .leaflet-top { top:0; } .leaflet-right { right:0; } .leaflet-bottom { bottom:0; } .leaflet-left { left:0; }
+  .leaflet-control { position:relative; z-index:800; pointer-events:auto; float:left; clear:both; }
+  .leaflet-right .leaflet-control { float:right; }
+  .leaflet-top .leaflet-control { margin-top:10px; } .leaflet-bottom .leaflet-control { margin-bottom:10px; } .leaflet-left .leaflet-control { margin-left:10px; } .leaflet-right .leaflet-control { margin-right:10px; }
+  .leaflet-bar { border-radius:4px; box-shadow:0 1px 5px rgba(0,0,0,.65); }
+  .leaflet-bar a { display:block; width:26px; height:26px; line-height:26px; text-align:center; background:#fff; color:#000; text-decoration:none; border-bottom:1px solid #ccc; }
+</style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   /* colours: dark theme (default) and light theme (Settings → Appearance) */
@@ -129,6 +143,9 @@
   #lblbox input[type=checkbox] { width:auto; margin:0; }
   #lblbox input[type=color] { width:34px; height:22px; padding:0; margin:0; }
   #lblbox button { margin:8px 0 0; padding:4px; }
+  #recinfo { position:absolute; bottom:60px; left:50%; transform:translateX(-50%); z-index:1001; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:4px 11px; font-size:13px; white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.4); pointer-events:none; }
+  #recinfo[hidden] { display:none; }
+  #recinfo .rd { color:#ff3d3d; } #recinfo.paused .rd { color:var(--muted); }
   #badge { position:absolute; left:10px; bottom:24px; z-index:900; background:var(--badge); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12px; max-width:calc(100% - 20px); }
   /* timelapse preview: sits in the sidebar, under the Build button */
   #viewer { display:none; margin-top:10px; background:var(--hdr); border:1px solid var(--line); border-radius:8px; padding:8px; }
@@ -637,6 +654,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <button id="lblreset" type="button" class="sec">Reset</button>
     </details>
     <div id="badge">Imagery: Esri World Imagery</div>
+    <div id="recinfo" hidden title="Track being recorded: distance · time"></div>
   </div>
 </main>
 
@@ -5367,10 +5385,17 @@ function recTake(ll) { // place a point now, unless within 5 m of the last one
   if (!rec.last || map.distance(rec.last, ll) > 5) { rec.last = ll; rec.lastT = Date.now(); rec.pend = null; recPoint(ll); }
 }
 function recFlush() { if (rec.pend && rec.state === 'rec') recTake(rec.pend); rec.pend = null; } // the waiting fix, on pause and stop
+// Start (not Resume): the map first goes to where you are, then the track is drawn from there
+function recCentre(ll) {
+  if (!rec.centre) return;
+  rec.centre = false; map.setView(ll, Math.max(map.getZoom(), 16));
+  if (trk.id != null && !trk.follow) { trk.follow = true; trk.btn.classList.remove('paused'); } // Follow me (if on) follows again
+}
 function recWatch() {
   rec.id = navigator.geolocation.watchPosition(p => {
     if (rec.state !== 'rec') return;
     const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
+    recCentre(ll);
     if (acc < 100) { if (!rec.lastT || Date.now() - rec.lastT >= (+$('recint').value || 20) * 1000) recTake(ll); else rec.pend = ll; }
     nearUpdate(ll);
     if (trk.id == null) setStatus(`Recording${rec.mark ? ` "${rec.mark.name}" · ${fmtLen(markLen(rec.mark))}` : ''} (about ${Math.round(acc)} m)`);
@@ -5387,21 +5412,37 @@ function recUI() {
   const [st, pa, so] = rec.menu.querySelectorAll('.rmmain button');
   st.textContent = rec.state === 'paused' ? '● Resume' : '● Start'; st.disabled = rec.state === 'rec'; pa.disabled = rec.state !== 'rec'; so.disabled = rec.state === 'idle';
   rec.menu.querySelector('.rmmain').hidden = false; rec.menu.querySelector('.rmstop').hidden = true; // Stop asks Save / Do not save
+  recInfo();
+}
+// distance and time of the track being recorded, at the top of the map (time recording; pauses not counted)
+const recTime = () => (rec.ms || 0) + (rec.runT ? Date.now() - rec.runT : 0);
+function recInfo() {
+  const el = $('recinfo');
+  if (rec.state === 'idle') { el.hidden = true; clearInterval(rec.tick); rec.tick = null; return; }
+  const t = Math.floor(recTime() / 1000), hms = `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  const m = recMark(), d = m ? markLen(m) : 0;
+  el.className = rec.state === 'paused' ? 'paused' : '';
+  el.innerHTML = `<span class="rd">${rec.state === 'paused' ? '❚❚' : '●'}</span> <b>${fmtLen(d)}</b> · <b>${hms}</b>${rec.state === 'paused' ? ' · paused' : ''}`;
+  el.hidden = false;
+  if (!rec.tick) rec.tick = setInterval(recInfo, 1000);
 }
 function recStart() {
   if (rec.state === 'rec' || !locReady()) return;
   if (rec.state === 'idle') {
-    rec.mark = null; rec.seg = null; rec.first = null; rec.newFolder = null;
+    rec.mark = null; rec.seg = null; rec.first = null; rec.newFolder = null; rec.ms = 0;
     rec.grp = L.layerGroup().addTo(map);
     rec.live = L.polyline([], { color: REC_COLOR, weight: 3, interactive: false }).addTo(rec.grp);
-    setStatus('Recording started: waiting for your location…');
+    setStatus('Recording started: going to your location…');
+    rec.centre = true; // a quick (network) fix moves the map at once; GPS fixes then build the track
+    navigator.geolocation.getCurrentPosition(p => { if (rec.state === 'rec') recCentre([p.coords.latitude, p.coords.longitude]); }, () => {}, { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 });
   } else { rec.seg = null; setStatus('Recording resumed'); } // a new piece after the pause
-  rec.state = 'rec'; rec.last = null; rec.lastT = 0; rec.pend = null; recWatch(); wakeSync(); recUI(); nearShow(rec.state === 'rec' && !rec.mark);
+  rec.state = 'rec'; rec.runT = Date.now(); rec.last = null; rec.lastT = 0; rec.pend = null; recWatch(); wakeSync(); recUI(); nearShow(rec.state === 'rec' && !rec.mark);
 }
 function recPause() {
   if (rec.state !== 'rec') return;
   recFlush();
   if (rec.id != null) navigator.geolocation.clearWatch(rec.id); rec.id = null;
+  rec.ms = recTime(); rec.runT = 0;
   rec.state = 'paused'; rec.seg = null; rec.first = null; recSave(); wakeSync(); recUI();
   setStatus(rec.mark ? `Recording paused · "${rec.mark.name}" ${fmtLen(markLen(rec.mark))} so far` : 'Recording paused');
 }
@@ -5417,11 +5458,12 @@ function recEnd(report, keep = true) { // keep false: "Do not save", the track (
     marksChanged(); m = null;
   }
   rec.newFolder = null;
+  const took = recTime(); rec.ms = 0; rec.runT = 0;
   rec.state = 'idle'; rec.mark = null; rec.seg = null; rec.first = null;
   if (rec.grp) rec.grp.remove(); rec.grp = rec.live = null;
   wakeSync(); recUI(); nearShow();
   if (!keep) setStatus('Recording stopped. The track was not saved.');
-  else if (report) setStatus(m ? `Recording stopped. Track "${m.name}" (${fmtLen(markLen(m))}) saved in My tracks.` : 'Recording stopped (no track: too few points).');
+  else if (report) setStatus(m ? `Recording stopped. Track "${m.name}" (${fmtLen(markLen(m))} in ${Math.round(took / 60000)} min) saved in My tracks.` : 'Recording stopped (no track: too few points).');
 }
 const RecCtl = L.Control.extend({
   options: { position: 'topleft' },
