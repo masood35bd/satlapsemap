@@ -594,7 +594,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <label class="chk" style="margin:0"><input type="radio" name="theme" value="light"> ☀️ Light</label>
   </div>
   <div class="subhd">Track recording</div>
-  <label>Place a point every <span class="info" data-tip="While Record my track is on, a point of the track is placed this often (if you have moved more than 5 m).">ⓘ</span></label>
+  <label>Place a point every <span class="info" data-tip="While Record track is on, a point of the track is placed this often (if you have moved more than 5 m).">ⓘ</span></label>
   <select id="recint"><option value="1">1 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option></select>
   <!-- border, location map and legend for saved maps: set in the save preview (Show on map) -->
   <input type="checkbox" id="furn" checked hidden><input type="checkbox" id="inset" checked hidden><input type="checkbox" id="legend" checked hidden>
@@ -5320,7 +5320,7 @@ function nearUpdate(ll, force) {
   });
 }
 
-// ---- "Record my track" button (under Follow me): Start / Pause / Stop; the trip is saved as a path in the "My tracks" folder
+// ---- "Record track" button (under Follow me): Start / Pause / Stop; the trip is saved as a path in the "My tracks" folder
 // of My placemarks & paths (every 20 s, when the page is hidden, on pause and on stop). After a pause the track goes on as a new piece.
 const rec = { state: 'idle', id: null, mark: null, seg: null, first: null, last: null, saved: 0, grp: null, live: null, btn: null, menu: null };
 const REC_COLOR = '#ff6d00';
@@ -5383,9 +5383,9 @@ function recWatch() {
 function recUI() {
   const b = rec.btn; if (!b) return;
   b.classList.toggle('rec', rec.state === 'rec'); b.classList.toggle('recp', rec.state === 'paused');
-  b.title = rec.state === 'rec' ? 'Recording my track · click for Pause / Stop' : rec.state === 'paused' ? 'Recording paused · click to resume or stop' : 'Record my track';
+  b.title = rec.state === 'rec' ? 'Recording track · click for Pause / Stop' : rec.state === 'paused' ? 'Recording paused · click to resume or stop' : 'Record track';
   const [st, pa, so] = rec.menu.querySelectorAll('.rmmain button');
-  st.disabled = rec.state === 'rec'; pa.disabled = rec.state !== 'rec'; so.disabled = rec.state === 'idle';
+  st.textContent = rec.state === 'paused' ? '● Resume' : '● Start'; st.disabled = rec.state === 'rec'; pa.disabled = rec.state !== 'rec'; so.disabled = rec.state === 'idle';
   rec.menu.querySelector('.rmmain').hidden = false; rec.menu.querySelector('.rmstop').hidden = true; // Stop asks Save / Do not save
 }
 function recStart() {
@@ -5430,7 +5430,7 @@ const RecCtl = L.Control.extend({
     a.href = '#'; rec.btn = a;
     a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:middle"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>';
     const menu = L.DomUtil.create('div', 'recmenu', bar); menu.hidden = true; rec.menu = menu;
-    menu.innerHTML = '<div class="rmh">Record my track</div><div class="rmmain"><button type="button">● Start</button><button type="button">❚❚ Pause</button><button type="button">■ Stop</button></div>' +
+    menu.innerHTML = '<div class="rmh">Record track</div><div class="rmmain"><button type="button">● Start</button><button type="button">❚❚ Pause</button><button type="button">■ Stop</button></div>' +
       '<div class="rmstop" hidden><div class="rmh">Save this track?</div><button type="button">✓ Save</button><button type="button">✕ Do not save</button></div>';
     const [st, pa, so] = menu.querySelectorAll('.rmmain button'), [sv, ns] = menu.querySelectorAll('.rmstop button');
     st.onclick = () => { menu.hidden = true; recStart(); };
