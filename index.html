@@ -710,7 +710,7 @@ function logSave(format, info = {}) {
   } catch (e) { /* counting must never break saving */ }
 }
 // map of where maps were saved: one dot per save, at the saved map's centre (about 1 km), coloured by file type
-const SAVE_COLORS = { JPG: '#ffd54f', 'Frame JPG': '#ffab40', GIF: '#69f0ae', MP4: '#40c4ff', AVI: '#ea80fc' };
+const SAVE_COLORS = { JPG: '#ff1744', 'Frame JPG': '#ffab40', GIF: '#69f0ae', MP4: '#40c4ff', AVI: '#ea80fc' };
 let smMap = null;
 async function openSavesMap() {
   $('savesmap').showModal();
@@ -776,7 +776,7 @@ function smDraw() {
   const ty = $('smtype').value, n = {}, pts = smMap._pts.filter(p => (!smSince || (p[3] && p[3] >= smSince)) && (ty === 'all' || p[2] === ty));
   for (const [lat, lng, fmt, day] of pts) {
     n[fmt] = (n[fmt] || 0) + 1;
-    L.circleMarker([lat, lng], { radius: 3, weight: 0.8, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
+    L.circleMarker([lat, lng], { radius: 2, weight: 0.5, color: '#000', fillColor: SAVE_COLORS[fmt] || '#fff', fillOpacity: 0.9 })
       .bindTooltip(`${fmt}${day ? ' · ' + day : ''}`).addTo(smMap._dots);
   }
   $('smnote').innerHTML = `${pts.length.toLocaleString()} saves · ` + Object.entries(n).map(([f, c]) => `<span style="color:${SAVE_COLORS[f] || '#fff'}">●</span> ${f} ${c}`).join(' · ') +
