@@ -301,12 +301,13 @@
   #vdate { position:absolute; top:0; transform:translateX(-50%); white-space:nowrap; font-size:10px; font-weight:600; line-height:1.3; color:#04201a; background:var(--acc); padding:1px 5px; border-radius:3px; }
   .footer { margin-top:14px; padding-top:10px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); text-align:center; line-height:1.5; }
   #status:empty { min-height:0; }
-  .info { color:var(--muted); cursor:help; font-size:12px; text-transform:none; }
+  .info { color:var(--muted); cursor:help; font-size:16px; line-height:1; text-transform:none; }
+  .bico { font-size:1.45em; line-height:1; vertical-align:-3px; } /* bigger icon at the start of a button */
   .info:hover { color:var(--acc); }
   #tip { position:fixed; z-index:5000; max-width:280px; background:var(--tipbg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font-size:12px; line-height:1.45; box-shadow:0 4px 14px rgba(0,0,0,.5); pointer-events:none; opacity:0; transition:opacity .12s; }
   #tip.on { opacity:1; }
   .hs-row { display:flex; align-items:center; gap:6px; margin-top:6px; }
-  .hs-row button { width:26px; flex:0 0 26px; height:26px; margin:0; padding:0; font-size:11px; }
+  .hs-row button { width:30px; flex:0 0 30px; height:30px; margin:0; padding:0; font-size:16px; line-height:1; }
   .hs-track { position:relative; flex:1; height:26px; }
   #vticks { position:absolute; left:7px; right:7px; top:17px; height:7px; }
   #vticks i { position:absolute; top:2px; width:1px; height:5px; background:var(--tick); }
@@ -543,9 +544,9 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
 
   <details class="panel" data-k="prep" open><summary>3. Prepare Map and Export</summary>
   <div class="row mkbar">
-    <button id="addpin" class="sec" data-tip="Click the map to drop a placemark">📍 Placemark</button>
-    <button id="addpath" class="sec" data-tip="Click points on the map; double-click to finish">〰️ Path</button>
-    <button id="addarrow" class="sec" data-tip="Click where the arrow starts (its caption goes there), then where it points.<br><br>Captions of paths and arrows: drag to move, double-click to edit the text, drag the ⟳ handle to turn (Shift = any angle; double-click it to straighten), drag the ◢ corner to resize the box. Text size is set in the list below. Colour and width of each item can be changed in the list below.">➜ Arrow</button>
+    <button id="addpin" class="sec" data-tip="Click the map to drop a placemark"><span class="bico">📍</span> Placemark</button>
+    <button id="addpath" class="sec" data-tip="Click points on the map; double-click to finish"><span class="bico">〰️</span> Path</button>
+    <button id="addarrow" class="sec" data-tip="Click where the arrow starts (its caption goes there), then where it points.<br><br>Captions of paths and arrows: drag to move, double-click to edit the text, drag the ⟳ handle to turn (Shift = any angle; double-click it to straighten), drag the ◢ corner to resize the box. Text size is set in the list below. Colour and width of each item can be changed in the list below."><span class="bico">➜</span> Arrow</button>
   </div>
   <!-- colour / width for new items: kept hidden (defaults per tool); change them per item in the list below -->
   <div hidden><input type="color" id="mkcolor" value="#ffeb3b"><input type="number" id="mkwidth" value="3" min="1" max="12"></div>
@@ -578,7 +579,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
 
   <!-- signed-in users send KML/KMZ files or their own placemarks to be added to a map layer (filled by contribRender) -->
   <details class="panel" data-k="contrib" open><summary>5. Contribute to map layers</summary>
-  <button type="button" class="sec" id="conwho" title="Who has sent the most, and who sent most recently">🏅 Top contributors</button>
+  <button type="button" class="sec" id="conwho" title="Who has sent the most, and who sent most recently"><span class="bico">🏅</span> Top contributors</button>
   <div id="contrib"></div>
   <div id="conall"></div><!-- owner only: every contribution, listed like 4. My Placemarks and Paths -->
   </details>
