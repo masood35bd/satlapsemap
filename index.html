@@ -155,6 +155,8 @@
   .recmenu { position:absolute; left:36px; top:0; z-index:1000; display:flex; flex-direction:column; gap:5px; padding:7px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.45); white-space:nowrap; }
   .recmenu[hidden] { display:none; }
   .recmenu .rmh { font-size:12px; font-weight:600; color:var(--muted); }
+  .recmenu .rmmain, .recmenu .rmstop { display:flex; flex-direction:column; gap:5px; }
+  .recmenu .rmmain[hidden], .recmenu .rmstop[hidden] { display:none; }
   .recmenu button { margin:0; padding:6px 10px; font-size:13px; text-align:left; }
   #mapwrap:fullscreen { width:100%; height:100%; background:#0b1118; }
   #mapwrap.mapfull { position:fixed !important; inset:0 !important; width:100vw !important; height:100vh !important; height:100dvh !important; max-height:none !important; margin:0 !important; z-index:5000; background:#0b1118; }
@@ -5344,7 +5346,7 @@ function recPoint(ll) {
     (rec.first = rec.first || []).push(q);
     if (rec.first.length < 2) return;
     let f = folders.find(x => x.name === 'My tracks');
-    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'My tracks', open: true, hidden: false }; folders.push(f); }
+    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'My tracks', open: true, hidden: false }; folders.push(f); rec.newFolder = f.id; } // made for this track: removed again if it is not saved
     const d = new Date(), name = 'Track ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + d.toTimeString().slice(0, 5);
     rec.seg = rec.first; rec.first = null;
     addMark({ type: 'path', name, color: REC_COLOR, w: 3, pts: rec.seg, fid: f.id, cap: { show: false, dx: 0, dy: -60 } });
@@ -5382,14 +5384,14 @@ function recUI() {
   const b = rec.btn; if (!b) return;
   b.classList.toggle('rec', rec.state === 'rec'); b.classList.toggle('recp', rec.state === 'paused');
   b.title = rec.state === 'rec' ? 'Recording my track · click for Pause / Stop' : rec.state === 'paused' ? 'Recording paused · click to resume or stop' : 'Record my track';
-  const [st, pa, so] = rec.menu.querySelectorAll('button');
-  st.textContent = rec.state === 'paused' ? '● Resume recording' : '● Start recording'; st.disabled = rec.state === 'rec';
-  pa.disabled = rec.state !== 'rec'; so.disabled = rec.state === 'idle';
+  const [st, pa, so] = rec.menu.querySelectorAll('.rmmain button');
+  st.disabled = rec.state === 'rec'; pa.disabled = rec.state !== 'rec'; so.disabled = rec.state === 'idle';
+  rec.menu.querySelector('.rmmain').hidden = false; rec.menu.querySelector('.rmstop').hidden = true; // Stop asks Save / Do not save
 }
 function recStart() {
   if (rec.state === 'rec' || !locReady()) return;
   if (rec.state === 'idle') {
-    rec.mark = null; rec.seg = null; rec.first = null;
+    rec.mark = null; rec.seg = null; rec.first = null; rec.newFolder = null;
     rec.grp = L.layerGroup().addTo(map);
     rec.live = L.polyline([], { color: REC_COLOR, weight: 3, interactive: false }).addTo(rec.grp);
     setStatus('Recording started: waiting for your location…');
@@ -5403,14 +5405,23 @@ function recPause() {
   rec.state = 'paused'; rec.seg = null; rec.first = null; recSave(); wakeSync(); recUI();
   setStatus(rec.mark ? `Recording paused · "${rec.mark.name}" ${fmtLen(markLen(rec.mark))} so far` : 'Recording paused');
 }
-function recEnd(report) {
+function recEnd(report, keep = true) { // keep false: "Do not save", the track (and a My tracks folder made for it) is removed
   recFlush();
   if (rec.id != null) navigator.geolocation.clearWatch(rec.id); rec.id = null;
-  recSave(); const m = recMark();
+  let m = recMark();
+  if (keep) recSave();
+  else {
+    if (m) marks = marks.filter(x => x !== m);
+    const f = rec.newFolder && folders.find(x => x.id === rec.newFolder);
+    if (f && !marks.some(x => x.fid === f.id)) folders = folders.filter(x => x !== f);
+    marksChanged(); m = null;
+  }
+  rec.newFolder = null;
   rec.state = 'idle'; rec.mark = null; rec.seg = null; rec.first = null;
   if (rec.grp) rec.grp.remove(); rec.grp = rec.live = null;
   wakeSync(); recUI(); nearShow();
-  if (report) setStatus(m ? `Recording stopped. Track "${m.name}" (${fmtLen(markLen(m))}) saved in My tracks.` : 'Recording stopped (no track: too few points).');
+  if (!keep) setStatus('Recording stopped. The track was not saved.');
+  else if (report) setStatus(m ? `Recording stopped. Track "${m.name}" (${fmtLen(markLen(m))}) saved in My tracks.` : 'Recording stopped (no track: too few points).');
 }
 const RecCtl = L.Control.extend({
   options: { position: 'topleft' },
@@ -5419,11 +5430,14 @@ const RecCtl = L.Control.extend({
     a.href = '#'; rec.btn = a;
     a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:middle"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>';
     const menu = L.DomUtil.create('div', 'recmenu', bar); menu.hidden = true; rec.menu = menu;
-    menu.innerHTML = '<div class="rmh">Record my track</div><button type="button">● Start recording</button><button type="button">❚❚ Pause</button><button type="button">■ Stop and save</button>';
-    const [st, pa, so] = menu.querySelectorAll('button');
+    menu.innerHTML = '<div class="rmh">Record my track</div><div class="rmmain"><button type="button">● Start</button><button type="button">❚❚ Pause</button><button type="button">■ Stop</button></div>' +
+      '<div class="rmstop" hidden><div class="rmh">Save this track?</div><button type="button">✓ Save</button><button type="button">✕ Do not save</button></div>';
+    const [st, pa, so] = menu.querySelectorAll('.rmmain button'), [sv, ns] = menu.querySelectorAll('.rmstop button');
     st.onclick = () => { menu.hidden = true; recStart(); };
     pa.onclick = () => { menu.hidden = true; recPause(); };
-    so.onclick = () => { menu.hidden = true; recEnd(true); };
+    so.onclick = () => { menu.querySelector('.rmmain').hidden = true; menu.querySelector('.rmstop').hidden = false; }; // ask first
+    sv.onclick = () => { menu.hidden = true; recEnd(true); }; // kept in the My tracks folder
+    ns.onclick = () => { menu.hidden = true; recEnd(true, false); };
     L.DomEvent.disableClickPropagation(bar); L.DomEvent.disableScrollPropagation(bar);
     L.DomEvent.on(a, 'click', e => {
       L.DomEvent.preventDefault(e); recUI(); menu.hidden = !menu.hidden; if (menu.hidden) return;
