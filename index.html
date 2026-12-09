@@ -141,6 +141,14 @@
   @keyframes locpulse { 50% { opacity:.35; } }
   .trkbtn a.on { background:#1e88e5; color:#fff; } .trkbtn a.on.paused { background:#fff; color:#1e88e5; box-shadow:inset 0 0 0 2px #1e88e5; }
   .meico svg { display:block; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  #nearbox { position:absolute; top:52px; right:10px; z-index:850; width:min(250px, 62%); max-height:55%; overflow:auto; padding:6px 9px 8px; background:rgba(16,22,30,.88); color:#fff; border:1px solid var(--line); border-radius:8px; font-size:12px; line-height:1.35; box-shadow:0 2px 10px rgba(0,0,0,.4); }
+  #nearbox[hidden] { display:none; }
+  #nearbox .nbh { display:flex; justify-content:space-between; align-items:center; color:#8fd3ff; }
+  #nearbox .nbx { margin:0; padding:0 6px; background:none; color:#ccc; font-size:16px; line-height:1; }
+  #nearbox .nbadm { margin:3px 0 2px; font-size:13px; }
+  #nearbox .nbt { margin-top:5px; color:#8fd3ff; font-size:11px; }
+  #nearbox .nbi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #nearbox .nbn { color:#aab4c0; }
   .recbtn { position:relative; }
   .recbtn a { color:#e53935; } .recbtn a.rec { background:#e53935; color:#fff; animation:locpulse 1.6s infinite; } .recbtn a.recp { background:#fff; color:#ff6d00; box-shadow:inset 0 0 0 2px #ff6d00; }
   .recmenu { position:absolute; left:36px; top:0; z-index:1000; display:flex; flex-direction:column; gap:5px; padding:7px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.45); white-space:nowrap; }
@@ -2524,7 +2532,9 @@ const extra = {
   bankp: { file: 'bank-protection.js', global: 'BANK_PROTECTION', label: 'Bank protection', data: [], loading: null },
   dredge: { file: 'dredging.js', global: 'DREDGING', label: 'Dredging & re-excavation', data: [], loading: null },
   cstr: { file: 'canal-structures.js', global: 'CANAL_STRUCTURES', label: 'Canal structures', data: [], loading: null },
-  distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null }, // [name, [outline rings]], written beside the boundaries
+  distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null },
+  // not a map layer: names the upazila and district you are in (Near me box); from gis_upazila_bnd.kmz by convert-upazilas.pl
+  upz: { file: 'upazilas.js', global: 'UPAZILAS', label: 'Upazila boundaries', data: [], loading: null }, // [name, [outline rings]], written beside the boundaries
   // the JICA embankment lines belong to the "Embankment" layer: same data as 'jica', drawn by their own (hidden) layer
   jicaemb: { alias: 'jica', label: 'Embankment', get data() { return extra.jica.data; } },
 };
@@ -5167,7 +5177,7 @@ function trackStop(btn) {
   if (trk.id != null) navigator.geolocation.clearWatch(trk.id);
   trk.id = null; trk.last = null; if (trk.grp) trk.grp.remove(); trk.grp = null;
   btn.classList.remove('on', 'paused', 'busy'); btn.title = 'Follow my location while travelling';
-  wakeSync(); setStatus('Stopped following your location.');
+  wakeSync(); nearShow(); setStatus('Stopped following your location.');
 }
 function trackStart(btn) {
   if (!locReady()) return;
@@ -5187,6 +5197,7 @@ function trackStart(btn) {
     trk.acc.setLatLng(ll).setRadius(acc); trk.dot.setLatLng(ll);
     trk.dot.setIcon(meIcon(sp > 0.7 && p.coords.heading != null && !isNaN(p.coords.heading) ? p.coords.heading : null));
     if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; } // the way you came (fixes within 5 m skipped)
+    nearUpdate(ll);
     if (first) map.setView(ll, Math.max(map.getZoom(), 15)); else if (trk.follow) map.panTo(ll, { animate: true });
     setStatus(`Following your location (about ${Math.round(acc)} m)` + (sp != null && sp > 0.7 ? ` · ${(sp * 3.6).toFixed(0)} km/h` : '')
       + (rec.state === 'rec' && recMark() ? ` · recording ${fmtLen(markLen(rec.mark))}` : '') + (trk.follow ? '' : ' · map moved: click ➤ to centre again'));
@@ -5198,7 +5209,7 @@ function trackStart(btn) {
     // no position yet: a quicker network fix meanwhile, so the dot shows up; GPS takes over when ready
     if (!trk.seen) navigator.geolocation.getCurrentPosition(fix, () => {}, { enableHighAccuracy: false, timeout: 30000, maximumAge: 300000 });
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 });
-  wakeSync();
+  wakeSync(); nearShow(true);
 }
 // dragging the map stops it following (the dot still moves); the button then centres it again
 map.on('dragstart', () => { if (trk.id != null && trk.follow) { trk.follow = false; trk.btn.classList.add('paused'); trk.btn.title = 'Centre on my location again · double-click to stop'; } });
@@ -5221,6 +5232,65 @@ const TrackCtl = L.Control.extend({
   }
 });
 new TrackCtl().addTo(map);
+
+// ---- "Near me" box while following or recording: the upazila and district you are in, and BWDB structures and rivers within 500 m
+const NEAR_M = 500;
+const near = { box: null, last: null, at: 0, ll: null, loading: null, off: false };
+function nearBox() {
+  if (near.box) return near.box;
+  const b = near.box = document.createElement('div'); b.id = 'nearbox'; b.hidden = true;
+  b.innerHTML = '<div class="nbh"><b>Near me</b><button type="button" class="nbx" title="Hide (shows again with Follow me or Record)">×</button></div><div class="nbc">Loading…</div>';
+  map.getContainer().appendChild(b); L.DomEvent.disableClickPropagation(b); L.DomEvent.disableScrollPropagation(b);
+  b.querySelector('.nbx').onclick = () => { near.off = true; b.hidden = true; };
+  return b;
+}
+const nearActive = () => trk.id != null || rec.state !== 'idle';
+function nearShow(start) { // called when Follow me or Record starts (start = true) or stops; closing it hides it until the next start
+  const b = nearBox();
+  if (start) near.off = false;
+  b.hidden = near.off || !nearActive();
+  if (!b.hidden) { if (near.ll) nearUpdate(near.ll, true); else nearData(); }
+}
+function nearData() { // the data files, loaded the first time the box is shown
+  return near.loading || (near.loading = Promise.all([ensureExtra('upz'), ensureBwdb(), ensureExtra('major'), ensureExtra('river')]).then(() => {
+    for (const u of extra.upz.data) { u.b = [90, 180, -90, -180]; for (const r of u[2]) for (let i = 0; i < r.length; i += 2) { u.b[0] = Math.min(u.b[0], r[i]); u.b[1] = Math.min(u.b[1], r[i + 1]); u.b[2] = Math.max(u.b[2], r[i]); u.b[3] = Math.max(u.b[3], r[i + 1]); } }
+  }));
+}
+function inRing(r, la, lo) { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i] > la) !== (r[j] > la) && lo < (r[j + 1] - r[i + 1]) * (la - r[i]) / (r[j] - r[i]) + r[i + 1]) c = !c; return c; }
+function nearUpdate(ll, force) {
+  near.ll = ll;
+  const b = nearBox(); if (b.hidden) return;
+  if (!force && near.last && Date.now() - near.at < 4000 && map.distance(near.last, ll) < 25) return; // every 4 s or 25 m
+  near.last = ll; near.at = Date.now();
+  nearData().then(() => {
+    const [la, lo] = ll, kx = 111320 * Math.cos(la * Math.PI / 180), ky = 110574, dg = NEAR_M / ky * 1.3;
+    const u = extra.upz.data.find(u => la >= u.b[0] && la <= u.b[2] && lo >= u.b[1] && lo <= u.b[3] && u[2].some(r => inRing(r, la, lo)));
+    // BWDB structures within 500 m, nearest first
+    const st = bwdbInBounds(L.latLngBounds([la - dg, lo - dg * ky / kx], [la + dg, lo + dg * ky / kx]))
+      .map(r => [r, map.distance(ll, [r[0], r[1]])]).filter(x => x[1] <= NEAR_M).sort((a, c) => a[1] - c[1]);
+    // rivers within 500 m (shortest distance to the line), one entry per name
+    const rv = new Map(), segD = (a1, o1, a2, o2) => { // metres from the point to a segment
+      const x1 = (o1 - lo) * kx, y1 = (a1 - la) * ky, x2 = (o2 - lo) * kx, y2 = (a2 - la) * ky, dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy;
+      const t = L2 ? Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / L2)) : 0; return Math.hypot(x1 + t * dx, y1 + t * dy);
+    };
+    for (const list of [extra.major.data, extra.river.data]) for (const r of list) {
+      if (!r.n || r.w === 'Char' || !r.b || la < r.b[0] - dg || la > r.b[2] + dg || lo < r.b[1] - dg * 2 || lo > r.b[3] + dg * 2) continue;
+      let best = Infinity;
+      r.p.forEach((p, k) => {
+        const pb = r.pb[k]; if (pb && (la < pb[0] - dg || la > pb[2] + dg || lo < pb[1] - dg * 2 || lo > pb[3] + dg * 2)) return;
+        for (let i = 2; i < p.length; i += 2) best = Math.min(best, segD(p[i - 2], p[i - 1], p[i], p[i + 1]));
+      });
+      const key = r.n.trim().toLowerCase();
+      if (best <= NEAR_M && (!rv.has(key) || rv.get(key)[1] > best)) rv.set(key, [r.n.trim(), best]);
+    }
+    const rivers = [...rv.values()].sort((a, c) => a[1] - c[1]);
+    const m = d => d < 1 ? '0 m' : Math.round(d) + ' m';
+    b.querySelector('.nbc').innerHTML =
+      `<div class="nbadm">${u ? `<b>${esc(u[0])}</b>, ${esc(u[1])}` : '<span class="nbn">Outside the upazila boundaries</span>'}</div>` +
+      `<div class="nbt">BWDB structures within ${NEAR_M} m</div>` + (st.length ? st.slice(0, 5).map(([r, d]) => `<div class="nbi">${esc(r[2] || 'Structure')}<span class="nbn"> · ${esc(r[3] || '')} · ${m(d)}</span></div>`).join('') + (st.length > 5 ? `<div class="nbn">+${st.length - 5} more</div>` : '') : '<div class="nbn">None</div>') +
+      `<div class="nbt">Rivers within ${NEAR_M} m</div>` + (rivers.length ? rivers.slice(0, 4).map(([n, d]) => `<div class="nbi">${esc(n)}<span class="nbn"> · ${m(d)}</span></div>`).join('') : '<div class="nbn">None</div>');
+  });
+}
 
 // ---- "Record my track" button (under Follow me): Start / Pause / Stop; the trip is saved as a path in the "My tracks" folder
 // of My placemarks & paths (every 20 s, when the page is hidden, on pause and on stop). After a pause the track goes on as a new piece.
@@ -5267,6 +5337,7 @@ function recWatch() {
     if (rec.state !== 'rec') return;
     const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
     if (acc < 100 && (!rec.last || map.distance(rec.last, ll) > 5)) { rec.last = ll; recPoint(ll); } // fixes within 5 m skipped
+    nearUpdate(ll);
     if (trk.id == null) setStatus(`Recording${rec.mark ? ` "${rec.mark.name}" · ${fmtLen(markLen(rec.mark))}` : ''} (about ${Math.round(acc)} m)`);
   }, err => {
     if (rec.state !== 'rec') return;
@@ -5290,7 +5361,7 @@ function recStart() {
     rec.live = L.polyline([], { color: REC_COLOR, weight: 3, interactive: false }).addTo(rec.grp);
     setStatus('Recording started: waiting for your location…');
   } else { rec.seg = null; setStatus('Recording resumed'); } // a new piece after the pause
-  rec.state = 'rec'; rec.last = null; recWatch(); wakeSync(); recUI();
+  rec.state = 'rec'; rec.last = null; recWatch(); wakeSync(); recUI(); nearShow(rec.state === 'rec' && !rec.mark);
 }
 function recPause() {
   if (rec.state !== 'rec') return;
@@ -5303,7 +5374,7 @@ function recEnd(report) {
   recSave(); const m = recMark();
   rec.state = 'idle'; rec.mark = null; rec.seg = null; rec.first = null;
   if (rec.grp) rec.grp.remove(); rec.grp = rec.live = null;
-  wakeSync(); recUI();
+  wakeSync(); recUI(); nearShow();
   if (report) setStatus(m ? `Recording stopped. Track "${m.name}" (${fmtLen(markLen(m))}) saved in My tracks.` : 'Recording stopped (no track: too few points).');
 }
 const RecCtl = L.Control.extend({
