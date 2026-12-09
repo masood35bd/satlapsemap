@@ -591,6 +591,9 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <label class="chk" style="margin:0"><input type="radio" name="theme" value="dark"> 🌙 Dark</label>
     <label class="chk" style="margin:0"><input type="radio" name="theme" value="light"> ☀️ Light</label>
   </div>
+  <div class="subhd">Track recording</div>
+  <label>Place a point every <span class="info" data-tip="While Record my track is on, a point of the track is placed this often (if you have moved more than 5 m).">ⓘ</span></label>
+  <select id="recint"><option value="1">1 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option></select>
   <!-- border, location map and legend for saved maps: set in the save preview (Show on map) -->
   <input type="checkbox" id="furn" checked hidden><input type="checkbox" id="inset" checked hidden><input type="checkbox" id="legend" checked hidden>
   <div class="subhd">Video</div>
@@ -5344,11 +5347,18 @@ function recPoint(ll) {
   }
   if (rec.live) rec.live.setLatLngs(rec.mark ? partsOf(rec.mark) : [rec.first || []]);
 }
+// a point every "Place a point every" seconds (Settings); the newest fix between points is kept, so the track can end exactly where you stop
+$('recint').value = String(recall('recint', 20)); if (!$('recint').value) $('recint').value = '20';
+$('recint').onchange = () => store('recint', +$('recint').value);
+function recTake(ll) { // place a point now, unless within 5 m of the last one
+  if (!rec.last || map.distance(rec.last, ll) > 5) { rec.last = ll; rec.lastT = Date.now(); rec.pend = null; recPoint(ll); }
+}
+function recFlush() { if (rec.pend && rec.state === 'rec') recTake(rec.pend); rec.pend = null; } // the waiting fix, on pause and stop
 function recWatch() {
   rec.id = navigator.geolocation.watchPosition(p => {
     if (rec.state !== 'rec') return;
     const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
-    if (acc < 100 && (!rec.last || map.distance(rec.last, ll) > 5)) { rec.last = ll; recPoint(ll); } // fixes within 5 m skipped
+    if (acc < 100) { if (!rec.lastT || Date.now() - rec.lastT >= (+$('recint').value || 20) * 1000) recTake(ll); else rec.pend = ll; }
     nearUpdate(ll);
     if (trk.id == null) setStatus(`Recording${rec.mark ? ` "${rec.mark.name}" · ${fmtLen(markLen(rec.mark))}` : ''} (about ${Math.round(acc)} m)`);
   }, err => {
@@ -5373,15 +5383,17 @@ function recStart() {
     rec.live = L.polyline([], { color: REC_COLOR, weight: 3, interactive: false }).addTo(rec.grp);
     setStatus('Recording started: waiting for your location…');
   } else { rec.seg = null; setStatus('Recording resumed'); } // a new piece after the pause
-  rec.state = 'rec'; rec.last = null; recWatch(); wakeSync(); recUI(); nearShow(rec.state === 'rec' && !rec.mark);
+  rec.state = 'rec'; rec.last = null; rec.lastT = 0; rec.pend = null; recWatch(); wakeSync(); recUI(); nearShow(rec.state === 'rec' && !rec.mark);
 }
 function recPause() {
   if (rec.state !== 'rec') return;
+  recFlush();
   if (rec.id != null) navigator.geolocation.clearWatch(rec.id); rec.id = null;
   rec.state = 'paused'; rec.seg = null; rec.first = null; recSave(); wakeSync(); recUI();
   setStatus(rec.mark ? `Recording paused · "${rec.mark.name}" ${fmtLen(markLen(rec.mark))} so far` : 'Recording paused');
 }
 function recEnd(report) {
+  recFlush();
   if (rec.id != null) navigator.geolocation.clearWatch(rec.id); rec.id = null;
   recSave(); const m = recMark();
   rec.state = 'idle'; rec.mark = null; rec.seg = null; rec.first = null;
