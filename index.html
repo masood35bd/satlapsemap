@@ -3471,6 +3471,116 @@ $('q').onkeydown = ev => {
     $('lsug').hidden = true; search();
   }
 };
+// ================= the owner's ✓ Accept also edits the layer's data file in the GitHub repository =================
+// With a GitHub key saved on this device (a fine-grained token for this repository only, Contents: read and write), each
+// accepted correction is written into the item in its data file, and each accepted contribution is added to (or, when taken
+// out, removed from) its layer's file: one commit per Accept, live after GitHub Pages rebuilds (about a minute). The key stays
+// in this browser only (never synced). Without a key, Accept works as before (the change is applied on top of the layer).
+const GH = { repo: 'masood35bd/satlapsemap', branch: 'main', store: 'satlapse-ghkey' };
+const ghKey = () => { try { return localStorage.getItem(GH.store) || ''; } catch (e) { return ''; } };
+const ghApi = (path, opt = {}) => fetch('https://api.github.com/repos/' + GH.repo + path, Object.assign({ cache: 'no-store' }, opt,
+  { headers: Object.assign({ Authorization: 'Bearer ' + ghKey(), 'X-GitHub-Api-Version': '2022-11-28' }, opt.headers || {}) }));
+async function ghSetKey() { // ask for the key, check it can write to the repository, keep it on this device
+  const k = (prompt('Paste a GitHub key, so ✓ Accept can change the layer files on GitHub.\n\nMake one at github.com → Settings → Developer settings → Fine-grained tokens → Generate new token:\n' +
+    '• Repository access: Only select repositories → ' + GH.repo.split('/')[1] + '\n• Permissions → Contents: Read and write\n\nThe key is kept in this browser only.') || '').trim();
+  if (!k) return false;
+  try { localStorage.setItem(GH.store, k); } catch (e) { alert('This browser cannot keep the key.'); return false; }
+  const r = await ghApi('').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!r || !r.permissions || !r.permissions.push) { localStorage.removeItem(GH.store); alert('That key cannot change ' + GH.repo + ' (check the repository and "Contents: Read and write").'); return false; }
+  sugList(); return true;
+}
+function ghDropKey() { if (confirm('Remove the GitHub key from this browser? ✓ Accept will then no longer change the layer files.')) { try { localStorage.removeItem(GH.store); } catch (e) {} sugList(); } }
+const ghFileOf = k => k === 'bwdb' ? 'bwdb-structures.js' : extra[k] && extra[k].file;
+const ghB64 = s => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.slice(fr.result.indexOf(',') + 1)); fr.readAsDataURL(new Blob([s])); });
+const ghParse = line => Function('"use strict"; return (' + line + ')')(); // one item line of our own data file
+const ghLine = it => Array.isArray(it) ? JSON.stringify(it) : '{' + Object.entries(it).map(([k, v]) => k + ':' + JSON.stringify(v)).join(',') + '}';
+// the item with this key (fkOf) among the file's item lines: its index, or -1
+function ghFind(items, fk) {
+  const [la, lo] = fk.split(','), pre = '[' + la + ',' + lo + ',', inP = 'p:[[' + la + ',' + lo + ',';
+  for (let i = 0; i < items.length; i++) {
+    const s = items[i]; if (!(s.startsWith(pre) || s.includes(inP))) continue;
+    try { if (fkOf(ghParse(s)) === fk) return i; } catch (e) {}
+  }
+  return -1;
+}
+// change a layer's data file: edit(items) gets the item lines (text, one item each) and changes that array; returns a
+// short description for the commit, or '' when nothing changed. Tried twice if the file changed on GitHub meanwhile.
+async function ghEdit(k, edit) {
+  const path = ghFileOf(k); if (!path) throw new Error('this layer has no data file');
+  for (let tries = 0; ; tries++) {
+    const meta = await ghApi('/contents/' + path + '?ref=' + GH.branch).then(r => r.ok ? r.json() : Promise.reject(new Error('GitHub: ' + r.status)));
+    const text = await ghApi('/contents/' + path + '?ref=' + GH.branch, { headers: { Accept: 'application/vnd.github.raw' } }).then(r => r.ok ? r.text() : Promise.reject(new Error('GitHub: ' + r.status)));
+    const lines = text.split('\n'), a = lines.findIndex(l => /^window\.\w+ = \[\s*$/.test(l)), z = lines.lastIndexOf('];');
+    if (a < 0 || z <= a) throw new Error(path + ' is not in the expected layout');
+    const items = lines.slice(a + 1, z).filter(l => l.trim()).map(l => l.replace(/,\s*$/, ''));
+    const what = edit(items); if (!what) return '';
+    const out = [...lines.slice(0, a + 1), items.join(',\n'), ...lines.slice(z)].join('\n');
+    const r = await ghApi('/contents/' + path, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: what + ' (accepted in SatLapseMap)', content: await ghB64(out), sha: meta.sha, branch: GH.branch }) });
+    if (r.ok) return what;
+    if ((r.status === 409 || r.status === 422) && tries < 1) continue; // changed meanwhile: read it again
+    throw new Error('GitHub: ' + r.status + ' ' + ((await r.json().catch(() => ({}))).message || ''));
+  }
+}
+// where a pop-up field is kept in each layer's items (row column or item key); u: the value may carry a unit to drop
+const GH_COL = {
+  bwdb: { name: 2, type: 3, 'project/scheme': 4, 'construction year': 5, status: 6, division: 7, district: 8, upazila: 9, circle: 12, zone: 13, union: 14, village: 15,
+    'no of vent': 16, 'height of vent': 17, 'width of vent': 18, 'diameter of vent': 19, 'gate type': 20, 'invert level': 21 },
+  wl: { name: 2, river: 3, status: 4, gauge: 5, sensor: 6, structure: 7, remarks: 8, division: 9 },
+  cstr: { name: 2, type: 3, work: 4, status: 5, polder: 6, 'no of vent': 7, 'project/scheme': 8, description: 9, remarks: 10 },
+  jicapt: { name: 2, type: 3, status: 4 },
+  jica: { name: 'n', status: 'st' },
+  work: { name: 'n', 'name of canal/khal': 'n', 'name of river/khal': 'n', status: 'st', polder: 'pol', 'polder/haor': 'pol', 'polder/haor/scheme area': 'pol', work: 'wt', description: 'ds', remarks: 'rem' },
+  major: { name: 'n', 'bwdb name': 'bwdb', 'biwta name': 'biwta', 'sob name': 'sob', offtake: 'off', outfall: 'out' },
+  roads: { name: 'n', 'road type': 't', surface: 'sf', from: 'fr', to: 'to' },
+  haor: { name: 'n', 'haor system': 'sys', area: 'km2', type: 'type' },
+  haor81: { name: 'n', 'bwdb division': 'div', 'embankment length': 'emb', 'design crest level': 'crest', 'embankment type': 'type' },
+  polder: { name: 'n', place: 'pl', 'iwm id': 'iwm', area: 'km2', population: 'pop', 'cultivable area': 'cul', embankment: 'emb', regulators: 'reg', 'flushing inlets': 'fl',
+    'drainage channels': 'dch', district: 'dist', upazila: 'upz', scheme: 'sch', 'o&m zone': 'zone', 'o&m circle': 'circ', 'o&m division': 'div', 'o&m sub-division': 'sub' } };
+const ghCol = (k, field) => (GH_COL[['canal', 'emb', 'bankp', 'dredge'].includes(k) ? 'work' : k] || {})[String(field).trim().toLowerCase()];
+const ghVal = (k, field, v) => { v = String(v ?? '').trim(); if (/^name$/i.test(field) && k === 'polder') v = v.replace(/^polder\s+/i, '');
+  if (/^(height|width|diameter) of vent$|^invert level$|^area$|^embankment( length)?$|^design crest level$|^cultivable area$|^drainage channels$|^population$/i.test(field))
+    v = v.replace(/\s*(m PWD|km²|km2|km|ha|m)$/i, '').replace(/^(\d{1,3}(,\d{3})+)$/, s => s.replace(/,/g, '')); return v; };
+// a correction into the item's line: the old value, or undefined (no such item or field in the file)
+async function ghCorrect(k, fk, field, value) {
+  const col = ghCol(k, field); if (col === undefined) return { why: `the "${field}" field has no place in the layer file` };
+  let old;
+  const what = await ghEdit(k, items => {
+    const i = ghFind(items, fk); if (i < 0) return '';
+    const it = ghParse(items[i]), v = ghVal(k, field, value);
+    old = it[col] == null ? '' : String(it[col]); if (old === v) return '';
+    it[col] = v; items[i] = ghLine(it);
+    return `${extra[k] ? extra[k].label : 'BWDB structures'}: ${field} of "${nameGet(k, it) || 'item'}" set to "${v}"`;
+  });
+  return what ? { old } : old !== undefined ? { same: true } : { why: 'the item was not found in the layer file' };
+}
+// a contribution's items into / out of their layers' files
+const addRaw = (layer, feats) => { const by = new Map(); feats.forEach((f, i) => { const r = f && addItem(layer, f, '', i, true); if (r) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r[1]); }); return by; };
+async function ghAddItems(layer, feats, out) {
+  const done = [];
+  for (const [k, its] of addRaw(layer, feats)) {
+    const fks = new Set(its.map(fkOf)), pres = [...fks].map(fk => fk.split(',').slice(0, 2).join(',') + ',');
+    const mineLine = s => pres.some(p => s.startsWith('[' + p) || s.includes('p:[[' + p)) && (() => { try { return fks.has(fkOf(ghParse(s))); } catch (e) { return false; } })();
+    const what = await ghEdit(k, items => {
+      const keep = items.filter(s => !mineLine(s));
+      const n = items.length - keep.length; items.length = 0; items.push(...keep); // earlier copies out
+      if (!out) items.push(...its.map(ghLine));
+      return out ? (n ? `${layer}: ${n} contributed item${n === 1 ? '' : 's'} taken out` : '') : `${layer}: ${its.length} contributed item${its.length === 1 ? '' : 's'} added`;
+    });
+    if (what) done.push(what);
+  }
+  return done;
+}
+// run a file edit if this device has the key; the words to add to the owner's message
+async function ghNote(run, msg) {
+  if (!ghKey()) return ' Not written into the layer file on GitHub (no GitHub key on this device).';
+  msg('Writing it into the layer file on GitHub…');
+  try {
+    const r = await run();
+    if (r && r.why) return ` Not written into the layer file on GitHub: ${r.why}.`;
+    return (Array.isArray(r) ? r.length : r && !r.same) ? ' Written into the layer file on GitHub (live in about a minute).' : ' The layer file on GitHub already had it.';
+  } catch (e) { return ' Could not write it into the layer file on GitHub: ' + e.message; }
+}
 // ================= corrections: suggestions the owner accepted, applied to the map layers for everyone =================
 // The layers' data stay as they are in the data files; an accepted suggestion is kept in the Realtime
 // Database at corrections/{id} = { sid: suggestion id, lk: layer key, fk: item key, field, value, feature, layer, lat, lng, at }
@@ -3594,12 +3704,14 @@ async function fixAccept(id, s, msg) {
   msg('Finding the item in the layer…');
   const hit = await fixFind(s);
   if (!hit) { msg('Could not find this item in the layer data near that place (it may have changed). Nothing was applied.'); return; }
-  const { fs, db } = cloud.fb;
+  const { fs, db } = cloud.fb, field = fixField(s.field || '').slice(0, 100), value = String(s.value || '').slice(0, 300), fk = fkOf(hit.it);
+  let gr = null; // the item's line in the layer file on GitHub too (its old value is kept, for Undo)
+  const note = await ghNote(async () => (gr = await ghCorrect(hit.k, fk, field, value)), msg);
   try {
-    await fs.push(fs.ref(db, 'corrections'), { sid: id, lk: hit.k, fk: fkOf(hit.it), field: fixField(s.field || '').slice(0, 100), value: String(s.value || '').slice(0, 300),
-      feature: String(s.feature || '').slice(0, 200), layer: String(s.layer || '').slice(0, 100), lat: s.lat, lng: s.lng, at: fs.serverTimestamp() });
+    await fs.push(fs.ref(db, 'corrections'), Object.assign({ sid: id, lk: hit.k, fk, field, value,
+      feature: String(s.feature || '').slice(0, 200), layer: String(s.layer || '').slice(0, 100), lat: s.lat, lng: s.lng, at: fs.serverTimestamp() }, gr && 'old' in gr ? { old: gr.old } : {}));
     if (!s.reviewed) await fs.update(fs.ref(db, 'suggestions/' + id), { reviewed: true }).catch(() => {});
-    sugShow(s, [hit.k]); setStatus(`Correction accepted: ${s.feature || 'item'} · ${s.field} = ${s.value}`);
+    sugShow(s, [hit.k]); setStatus(`Correction accepted: ${s.feature || 'item'} · ${s.field} = ${s.value}.` + note); msg('Accepted.' + note);
   } catch (e) { msg('Could not save: ' + e.message + (/permission/i.test(e.message) ? ' (add the "corrections" rules to the database rules)' : '')); }
 }
 // ================= accepted contributions: items users sent, added to their map layer for everyone =================
@@ -3620,7 +3732,7 @@ function addAttrs(layer, a) { // the item's attributes under the layer's own nam
   }
   return out;
 }
-function addItem(layer, f, aid, i) { // a contribution's item as an item of its layer's data
+function addItem(layer, f, aid, i, raw) { // a contribution's item as an item of its layer's data (raw: as written in the data file)
   const lk = addKeyOf(layer, f); if (!lk) return null;
   const A = addAttrs(layer, f.a), low = Object.fromEntries(Object.entries(A).map(([k, v]) => [k.toLowerCase(), v]));
   const g = (...ls) => { for (const l of ls) if (low[l.toLowerCase()]) return low[l.toLowerCase()]; return ''; };
@@ -3644,19 +3756,22 @@ function addItem(layer, f, aid, i) { // a contribution's item as an item of its 
       : lk === 'polder' ? { n: n.replace(/^polder\s+/i, '') || g('Polder'), dist: g('District'), upz: g('Upazila'), div: g('Division'), p }
       : { k: '', n, st: g('Status'), pol: g('Polder/Haor', 'Polder/Haor/Scheme area', 'Polder'), prj: g('Project/Scheme'), ch: '', rem: g('Remarks'), ds: g('Description'), p };
     if (lk === 'roads' && it.c < 0) it.c = 3;
+    if (raw) return [lk, it];
     if (FIX_AREA.includes(lk)) prepHaor(it); else prepRiver(it);
   }
+  if (raw) return [lk, it];
   it._add = A; it._aid = aid + '#' + i;
   return [lk, it];
 }
 function addPut(k) { // the layer's loaded data: the accepted items in, earlier copies out
   if (!FIX_KEYS.includes(k) || !fixData(k).length) return;
-  const mine = add.items.get(k) || [];
+  const mine = add.items.get(k) || [], fks = new Set(mine.map(fkOf));
+  const keep = it => !it._aid && !(fks.size && fks.has(fkOf(it))); // the same item already written into the data file: shown once
   if (k === 'bwdb') {
-    bwdbData = bwdbData.filter(r => !r._aid).concat(mine);
-    for (const [ck, c] of bwdbCells) { const kept = c.filter(r => !r._aid); if (kept.length !== c.length) bwdbCells.set(ck, kept); }
+    bwdbData = bwdbData.filter(keep).concat(mine);
+    for (const [ck, c] of bwdbCells) { const kept = c.filter(keep); if (kept.length !== c.length) bwdbCells.set(ck, kept); }
     for (const r of mine) { const ck = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10)); (bwdbCells.get(ck) || bwdbCells.set(ck, []).get(ck)).push(r); }
-  } else extra[k].data = extra[k].data.filter(it => !it._aid).concat(mine);
+  } else extra[k].data = extra[k].data.filter(keep).concat(mine);
 }
 function addSet(list) {
   add.list = list || {}; add.byCid = new Map(); add.items = new Map();
@@ -3679,7 +3794,7 @@ async function addAccept(uid, id, r, msg) {
   try {
     await fs.push(fs.ref(db, 'additions'), { cid: uid + '/' + id, layer: r.layer, feats: r.feats, at: fs.serverTimestamp() });
     await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'added' }).catch(() => {});
-    msg(`Added to ${r.layer}.`);
+    msg(`Added to ${r.layer}.` + await ghNote(() => ghAddItems(r.layer, r.feats), msg));
     const keys = [...new Set(r.feats.map(f => addKeyOf(r.layer, f)).filter(Boolean))]; fixLayersOn(keys);
     setStatus(`${ok} item${ok === 1 ? '' : 's'} added to ${r.layer}.`);
   } catch (e) { msg('Could not add: ' + e.message + (/permission/i.test(e.message) ? ' (add the "additions" rules to the database rules)' : '')); }
@@ -3687,7 +3802,9 @@ async function addAccept(uid, id, r, msg) {
 async function addRemove(uid, id, msg) {
   const aid = add.byCid.get(uid + '/' + id); if (!aid || !confirm('Take this contribution out of the map layer again?')) return;
   const { fs, db } = cloud.fb;
-  try { await fs.remove(fs.ref(db, 'additions/' + aid)); await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'new' }).catch(() => {}); msg('Taken out of the map layer.'); }
+  const x = add.list[aid];
+  try { await fs.remove(fs.ref(db, 'additions/' + aid)); await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'new' }).catch(() => {});
+    msg('Taken out of the map layer.' + (x && x.feats ? await ghNote(() => ghAddItems(x.layer, x.feats, true), msg) : '')); }
   catch (e) { msg('Could not remove: ' + e.message); }
 }
 // the owner's later edits of an accepted contribution's item go to the map layer too
@@ -3725,15 +3842,23 @@ function sugList() {
   };
   el.innerHTML = '<div class="subhd">Suggested corrections</div>' + (sug.err ? `<p class="small">Could not read suggestions: ${esc(sug.err)}</p>` : '') +
     `<p class="small">${all.length} sent, ${fresh.length} new. ✓ Accept puts the suggested value in the map layer for everyone.</p>` +
+    `<p class="small ghk">${ghKey() ? '✓ Accept also changes the layer files on GitHub (key saved in this browser). <a href="#" data-gh="drop">Remove key</a>'
+      : 'Accept changes only what is shown on top of the layers. <a href="#" data-gh="set">Add a GitHub key</a> to also change the layer files on GitHub.'}</p>` +
     fresh.sort(by).map(row).join('') +
     (old.length ? `<button type="button" class="sec sgold">${sug.showOld ? '▾' : '▸'} Reviewed and accepted (${old.length})</button>` + (sug.showOld ? old.sort(by).map(row).join('') : '') : '');
   const olb = el.querySelector('.sgold'); if (olb) olb.onclick = () => { sug.showOld = !sug.showOld; sugList(); };
+  el.querySelectorAll('[data-gh]').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.gh === 'set') ghSetKey(); else ghDropKey(); });
   el.querySelectorAll('.sgi').forEach(div => {
     const id = div.dataset.id, s = sug.all[id], { fs, db } = cloud.fb, msg = t => { div.querySelector('.sgmsg').textContent = t; };
     div.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
       const a = b.dataset.a;
       if (a === 'acc') { b.disabled = true; await fixAccept(id, s, msg); b.disabled = false; }
-      else if (a === 'undo') fs.remove(fs.ref(db, 'corrections/' + acc.get(id))).catch(e => msg('Could not undo: ' + e.message));
+      else if (a === 'undo') { // the layer file gets its old value back (when the Accept wrote it there)
+        const c = fix.list[acc.get(id)] || {}; b.disabled = true;
+        const note = c.old !== undefined ? await ghNote(() => ghCorrect(c.lk, c.fk, c.field, c.old), msg) : '';
+        await fs.remove(fs.ref(db, 'corrections/' + acc.get(id))).then(() => setStatus('Correction undone.' + note.replace('Written into', 'Old value written back into'))).catch(e => msg('Could not undo: ' + e.message));
+        b.disabled = false;
+      }
       else if (a === 'go') sugShow(s, FIX_LAYER[s.layer] || []);
       else if (a === 'rev') fs.update(fs.ref(db, 'suggestions/' + id), { reviewed: !s.reviewed }).catch(e => msg('Could not save: ' + e.message));
       else if (a === 'del' && confirm('Delete this suggestion for good?' + (acc.has(id) ? '\n(The accepted correction stays on the map.)' : ''))) fs.remove(fs.ref(db, 'suggestions/' + id)).catch(e => msg('Could not delete: ' + e.message));
