@@ -278,6 +278,18 @@
   .sgpop .cedit label { margin:0; font-size:11px; color:#555; white-space:nowrap; } .sgpop .cedit input { padding:2px 5px; font-size:12px; margin:0; width:100%; box-sizing:border-box; }
   .sgpop .cedit textarea.cnote { padding:3px 5px; font:12px/1.35 inherit; margin:0; width:100%; box-sizing:border-box; resize:vertical; min-height:48px; } /* Description (of the whole contribution) */
   #conall .cdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  /* owner: suggested corrections in 5. Contribute to map layers */
+  #sugall .sgi { border:1px solid var(--line); border-left:4px solid #ff7a00; border-radius:8px; padding:6px 8px; margin:6px 0; font-size:12.5px; background:var(--wash); }
+  #sugall .sgi.rev { border-left-color:#888; } #sugall .sgi.acc { border-left-color:#2ecc71; }
+  #sugall .sgh { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #sugall .sgl { color:var(--muted); font-size:11.5px; }
+  #sugall .cdot { display:none; }
+  #sugall .sgv { margin-top:2px; word-break:break-word; } #sugall .sgv s { color:var(--muted); }
+  #sugall .sgn { color:var(--muted); font-style:italic; margin-top:2px; word-break:break-word; }
+  #sugall .sgf { color:var(--muted); font-size:11.5px; margin-top:2px; } #sugall .sgok { color:#2ecc71; font-weight:600; }
+  #sugall .sgb { display:flex; gap:5px; margin-top:5px; } #sugall .sgb button { width:auto; margin:0; padding:3px 9px; font-size:12px; }
+  #sugall .sgmsg { font-size:11.5px; color:var(--acc); } #sugall .sgmsg:empty { display:none; }
+  #sugall .sgold { width:100%; margin-top:6px; font-size:12px; padding:5px; }
+  .bwpop td.fixd { color:#0a7a5c; font-weight:600; }
   #conall .mk.hi { background:rgba(45,136,240,.22); box-shadow:0 0 0 2px #2D88F0; border-radius:4px; }
   .cst.new { background:#ff7a00; color:#000; } .cst.added { background:#2e7d32; color:#fff; } .cst.rejected { background:#777; color:#fff; }
   #conmine button { width:auto; margin:4px 6px 0 0; padding:3px 10px; font-size:11.5px; }
@@ -601,6 +613,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   <button type="button" class="sec" id="conwho" title="Who has sent the most, and who sent most recently"><span class="bico">🏅</span> Top contributors</button>
   <div id="contrib"></div>
   <div id="conall"></div><!-- owner only: every contribution, listed like 4. My Placemarks and Paths -->
+  <div id="sugall"></div><!-- owner only: suggested corrections, with Accept (filled by sugList) -->
   </details>
 
   <details class="panel" data-k="timelapse" open><summary>6. Timelapse &amp; export</summary>
@@ -845,7 +858,7 @@ async function ownerCheck() {
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(em));
     ok = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === OWNER_SHA;
   }
-  isOwner = ok; $('totsaves').classList.toggle('own', ok); sugOwner(ok); conOwner(ok);
+  isOwner = ok; $('totsaves').classList.toggle('own', ok); sugOwner(ok); conOwner(ok); sugListen(ok);
   if (!ok && $('savesmap').open) $('savesmap').close();
 }
 function cloudShow() { // fill the button and window for signed in / signed out
@@ -2468,6 +2481,7 @@ function ensureBwdb() { // load the structures from the BWDB portal only when th
       const k = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10));
       (bwdbCells.get(k) || bwdbCells.set(k, []).get(k)).push(r);
     }
+    if (typeof fix !== 'undefined' && fix.map.size) fixNames('bwdb'); // accepted corrections (new names)
     ovVersion++; return true;
   }));
 }
@@ -2608,7 +2622,9 @@ function ensureExtra(k) { // load a data file only when its layer is first switc
   if (d.data.length) return Promise.resolve(true);
   const got = data => { // prepare the loaded items for drawing
     d.data = data; if (k === 'haor' || k === 'haor81' || k === 'polder') d.data.forEach(prepHaor);
-    if (['river', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'contour'].includes(k)) d.data.forEach(prepRiver); ovVersion++; return true;
+    if (['river', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'contour'].includes(k)) d.data.forEach(prepRiver);
+    if (typeof fix !== 'undefined' && fix.map.size && FIX_KEYS.includes(k)) fixNames(k); // accepted corrections (new names)
+    ovVersion++; return true;
   };
   if (BWDB_REMOTE[k]) return d.loading || (d.loading = bwdbLoad(k, d.label).then(data => data ? got(data) : (d.loading = null, false))); // BWDB works: from the portal
   return d.loading || (d.loading = new Promise(res => {
@@ -3486,6 +3502,171 @@ $('q').onkeydown = ev => {
     $('lsug').hidden = true; search();
   }
 };
+// ================= corrections: suggestions the owner accepted, applied to the map layers for everyone =================
+// The layers' data stay as they are on the BWDB portal and in the data files; an accepted suggestion is kept in the Realtime
+// Database at corrections/{id} = { sid: suggestion id, lk: layer key, fk: item key, field, value, feature, layer, lat, lng, at }
+// (everyone reads them, only the owner writes), and the page puts the new value in the item's pop-up (a new name also on the
+// map, in saved maps and in the search box). The owner sees every suggestion in "5. Contribute to map layers" with ✓ Accept.
+var fix = { list: {}, map: new Map(), off: null };
+const FIX_KEYS = ['bwdb', 'wl', 'cstr', 'jicapt', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'haor81', 'haor', 'polder'];
+const FIX_LAYER = { 'BWDB structures': ['bwdb'], 'BWDB WL stations': ['wl'], 'Canal structures': ['cstr'], 'BWDB river training works': ['jica', 'jicapt', 'bankp'],
+  Embankment: ['emb', 'jica'], 'Irrigation canals & khals': ['canal'], 'Dredging & re-excavation': ['dredge'], BD_Rivers: ['major'], BD_Roads: ['roads'],
+  'Coastal polders': ['polder'], 'Haor boundaries': ['haor81', 'haor'], '52+29 Haor': ['haor81'], '373 Haor': ['haor'] };
+const FIX_AREA = ['haor81', 'haor', 'polder'];
+const fixData = k => k === 'bwdb' ? bwdbData : extra[k] ? extra[k].data : [];
+const fkOf = it => Array.isArray(it) ? it[0] + ',' + it[1] : it.p && it.p[0] ? it.p[0][0] + ',' + it.p[0][1] + ',' + it.p[0].length : '';
+const nameGet = (k, it) => Array.isArray(it) ? it[2] : it.n;
+const nameSet = (k, it, v) => { if (Array.isArray(it)) it[2] = v; else it.n = k === 'polder' ? String(v).replace(/^polder\s+/i, '') : v; };
+// the pop-ups show the corrected values (the original pop-up functions, wrapped)
+const POP0 = { bwdb: bwdbPopup, wl: wlPopup, cstr: cstrPopup, jicapt: jicaPtPopup, major: majorPopup, roads: roadPopup, jica: jicaPopup,
+  haor: haorPopup, haor81: haor81Popup, polder: polderPopup, work: workPopup };
+const popOf = (k, it) => ['canal', 'emb', 'bankp', 'dredge'].includes(k) ? POP0.work(k, it) : POP0[k](it);
+function fixHtml(html, k, it) {
+  const f = fix.map.get(k + '|' + fkOf(it)); if (!f || typeof html !== 'string') return html;
+  const t = document.createElement('template'); t.innerHTML = html;
+  const tbl = t.content.querySelector('table.bwpop'); if (!tbl) return html;
+  for (const [field, value] of Object.entries(f)) {
+    if (field === 'Name') continue; // names are changed in the data itself
+    let tr = [...tbl.rows].find(r => r.cells.length === 2 && r.cells[0].textContent.trim().toLowerCase() === field.toLowerCase());
+    if (!tr) { // an item the pop-up did not have: added before Layer / Lat, lon
+      const foot = [...tbl.rows].find(r => r.cells.length === 2 && /^(Layer|Source|Lat, lon)$/.test(r.cells[0].textContent.trim()));
+      tr = tbl.insertRow(foot ? foot.rowIndex : -1); tr.insertCell().textContent = field; tr.insertCell();
+    }
+    tr.cells[1].className = 'fixd'; tr.cells[1].textContent = value; tr.cells[1].title = 'Corrected (accepted suggestion)';
+  }
+  return t.innerHTML;
+}
+bwdbPopup = r => fixHtml(POP0.bwdb(r), 'bwdb', r); wlPopup = d => fixHtml(POP0.wl(d), 'wl', d); cstrPopup = d => fixHtml(POP0.cstr(d), 'cstr', d);
+jicaPtPopup = d => fixHtml(POP0.jicapt(d), 'jicapt', d); majorPopup = rv => fixHtml(POP0.major(rv), 'major', rv); roadPopup = rd => fixHtml(POP0.roads(rd), 'roads', rd);
+jicaPopup = rv => fixHtml(POP0.jica(rv), 'jica', rv); haorPopup = h => fixHtml(POP0.haor(h), 'haor', h); haor81Popup = h => fixHtml(POP0.haor81(h), 'haor81', h);
+polderPopup = h => fixHtml(POP0.polder(h), 'polder', h); workPopup = (k, rv) => fixHtml(POP0.work(k, rv), k, rv);
+// new names into the loaded data (and back, when a correction is undone); true when something changed
+function fixNames(k) {
+  let ch = false;
+  for (const it of fixData(k)) {
+    const f = fix.map.get(k + '|' + fkOf(it)), nm = f && f.Name;
+    if (nm != null) { if (it._n0 === undefined) it._n0 = nameGet(k, it); if (nameGet(k, it) !== nm) { nameSet(k, it, nm); ch = true; } }
+    else if (it._n0 !== undefined) { nameSet(k, it, it._n0); delete it._n0; ch = true; }
+  }
+  return ch;
+}
+function fixAll() {
+  for (const k of FIX_KEYS) {
+    if (!fixData(k).length) continue;
+    fixNames(k); ovVersion++;
+    const lay = k === 'bwdb' ? bwdbLayer : extraLayer[k]; if (lay) lay.redraw();
+    if (k === 'jica') extraLayer.jicaemb.redraw();
+    const src = LSRC.find(s => s[0] === k); if (src && ls.idx.has(k)) lsBuild(k, src[2]);
+  }
+  if (frames.length) showItem(pos);
+}
+function fixSet(list) {
+  fix.list = list || {}; fix.map = new Map();
+  for (const c of Object.values(fix.list).sort((a, b) => (a.at || 0) - (b.at || 0))) {
+    if (!c || !c.lk || !c.field) continue;
+    const key = c.lk + '|' + c.fk; (fix.map.get(key) || fix.map.set(key, {}).get(key))[c.field] = String(c.value ?? '');
+  }
+  fixAll(); sugList();
+}
+// everyone: the corrections, read once without signing in
+if (FIREBASE_CONFIG) fetch(FIREBASE_CONFIG.databaseURL + '/corrections.json').then(r => r.ok ? r.json() : null).then(j => { if (j && !fix.off) fixSet(j); }).catch(() => {});
+
+// the suggestion's item in the layer data: same layer, same heading (name), at the place it was sent from
+const mDist = (la, lo, la2, lo2) => Math.hypot((lo2 - lo) * 111320 * Math.cos(la * Math.PI / 180), (la2 - la) * 110540);
+function itemDist(k, it, lat, lng) {
+  if (Array.isArray(it)) return mDist(it[0], it[1], lat, lng);
+  if (it.b && (lat < it.b[0] - .02 || lat > it.b[2] + .02 || lng < it.b[1] - .02 || lng > it.b[3] + .02)) return Infinity;
+  if (FIX_AREA.includes(k) && inHaor(it, lat, lng)) return 0;
+  const cx = 111320 * Math.cos(lat * Math.PI / 180), cy = 110540; let best = Infinity;
+  for (const p of it.p) for (let i = 0; i < p.length; i += 2) {
+    const x = (p[i + 1] - lng) * cx, y = (p[i] - lat) * cy;
+    if (!i) { best = Math.min(best, Math.hypot(x, y)); continue; }
+    const x0 = (p[i - 1] - lng) * cx, y0 = (p[i - 2] - lat) * cy, dx = x - x0, dy = y - y0, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, -(x0 * dx + y0 * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(x0 + t * dx, y0 + t * dy));
+  }
+  return best;
+}
+const popTitle = (k, it) => { const m = /<b>([\s\S]*?)<\/b>/.exec(popOf(k, it) || ''); const t = document.createElement('div'); t.innerHTML = m ? m[1] : ''; return t.textContent.trim().toLowerCase(); };
+async function fixFind(s) {
+  const keys = FIX_LAYER[s.layer] || FIX_KEYS, want = String(s.feature || '').trim().toLowerCase();
+  await Promise.all(keys.map(k => (k === 'bwdb' ? ensureBwdb() : ensureExtra(k)).catch(() => false)));
+  let best = null;
+  for (const k of keys) for (const it of fixData(k)) {
+    const d = itemDist(k, it, s.lat, s.lng); if (!(d < 400)) continue;
+    const n0 = it._n0 !== undefined ? String(it._n0).trim().toLowerCase() : null; // renamed by an accepted correction: its old name counts too
+    const same = popTitle(k, it) === want || (n0 !== null && (n0 === want || 'polder ' + n0 === want)), score = (same ? 0 : 1e6) + d;
+    if (!same && d > 40) continue; // another name: only the item right at that spot
+    if (!best || score < best.score) best = { k, it, score };
+  }
+  return best;
+}
+const fixField = f => /^name$/i.test(String(f).trim()) ? 'Name' : String(f).trim();
+const fixLayersOn = keys => { for (const k of keys) { const s = LSRC.find(x => x[0] === k), cb = s && s[1] && $(s[1]); if (cb && !cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change')); }
+  if (FIX_AREA.slice(0, 2).includes(k) && !$('ov-haorgrp').checked) { $('ov-haorgrp').checked = true; $('ov-haorgrp').dispatchEvent(new Event('change')); } } };
+function sugShow(s, keys) { // the suggestion's place on the map, with its layer on
+  fixLayersOn(keys.slice(0, 1));
+  map.setView([s.lat, s.lng], Math.max(map.getZoom(), 16));
+  if (ls.hl) ls.hl.remove(); clearTimeout(ls.hlT);
+  const g = ls.hl = L.layerGroup([L.circleMarker([s.lat, s.lng], { radius: 16, color: '#ffea00', weight: 4, fillOpacity: 0, className: 'lspulse', interactive: false })]).addTo(map);
+  ls.hlT = setTimeout(() => { g.remove(); if (ls.hl === g) ls.hl = null; }, 8000);
+}
+async function fixAccept(id, s, msg) {
+  msg('Finding the item in the layer…');
+  const hit = await fixFind(s);
+  if (!hit) { msg('Could not find this item in the layer data near that place (it may have changed). Nothing was applied.'); return; }
+  const { fs, db } = cloud.fb;
+  try {
+    await fs.push(fs.ref(db, 'corrections'), { sid: id, lk: hit.k, fk: fkOf(hit.it), field: fixField(s.field || '').slice(0, 100), value: String(s.value || '').slice(0, 300),
+      feature: String(s.feature || '').slice(0, 200), layer: String(s.layer || '').slice(0, 100), lat: s.lat, lng: s.lng, at: fs.serverTimestamp() });
+    if (!s.reviewed) await fs.update(fs.ref(db, 'suggestions/' + id), { reviewed: true }).catch(() => {});
+    sugShow(s, [hit.k]); setStatus(`Correction accepted: ${s.feature || 'item'} · ${s.field} = ${s.value}`);
+  } catch (e) { msg('Could not save: ' + e.message + (/permission/i.test(e.message) ? ' (add the "corrections" rules to the database rules)' : '')); }
+}
+// owner: every suggestion, live, in "5. Contribute to map layers" (new first; reviewed ones folded away)
+function sugListen(ok) {
+  if (ok && !sug.listOff && cloud.fb) {
+    const { fs, db } = cloud.fb;
+    sug.listOff = fs.onValue(fs.ref(db, 'suggestions'), snap => { sug.all = snap.val() || {}; sug.err = ''; sugList(); }, e => { sug.all = {}; sug.err = e.message; sugList(); });
+    fix.off = fs.onValue(fs.ref(db, 'corrections'), snap => fixSet(snap.val() || {}), () => {});
+  }
+  if (!ok && sug.listOff) { sug.listOff(); sug.listOff = null; if (fix.off) fix.off(); fix.off = null; sug.all = null; sugList(); }
+}
+function sugList() {
+  const el = $('sugall'); if (!el) return;
+  if (!isOwner || !sug.all) { el.innerHTML = ''; return; }
+  const acc = new Map(Object.entries(fix.list || {}).filter(([, c]) => c && c.sid).map(([cid, c]) => [c.sid, cid]));
+  const all = Object.entries(sug.all).filter(([, s]) => s && typeof s === 'object');
+  const isNew = ([id, s]) => !s.reviewed && !acc.has(id);
+  const fresh = all.filter(isNew), old = all.filter(x => !isNew(x)), by = (a, b) => (b[1].at || 0) - (a[1].at || 0);
+  const row = ([id, s]) => {
+    const a = acc.has(id), st = a ? 'acc' : s.reviewed ? 'rev' : 'new';
+    return `<div class="sgi ${st}" data-id="${esc(id)}"><div class="sgh"><span class="cdot"></span><b>${esc(s.feature || 'Item')}</b>${s.layer ? ` <span class="sgl">${esc(s.layer)}</span>` : ''}</div>` +
+      `<div class="sgv">${esc(s.field || '')}: ${s.now ? `<s>${esc(s.now)}</s> → ` : ''}<b>${esc(s.value || '')}</b></div>` +
+      (s.note ? `<div class="sgn">“${esc(s.note)}”</div>` : '') +
+      `<div class="sgf">${esc(s.name || s.email || 'user')}${s.at ? ' · ' + esc(new Date(s.at).toLocaleDateString()) : ''}${a ? ' · <span class="sgok">✓ Accepted</span>' : s.reviewed ? ' · reviewed' : ''}</div>` +
+      `<div class="sgb">${a ? '<button type="button" class="sec" data-a="undo" title="Take the correction off the map layer">↶ Undo</button>' : '<button type="button" data-a="acc" title="Put this value in the map layer for everyone">✓ Accept</button>'}` +
+      `<button type="button" class="sec" data-a="go" title="Show on map">⌖</button>` +
+      (a ? '' : `<button type="button" class="sec" data-a="rev">${s.reviewed ? 'Mark new' : 'Reviewed'}</button>`) +
+      `<button type="button" class="sec" data-a="del" title="Delete the suggestion">✕</button></div><div class="sgmsg"></div></div>`;
+  };
+  el.innerHTML = '<div class="subhd">Suggested corrections</div>' + (sug.err ? `<p class="small">Could not read suggestions: ${esc(sug.err)}</p>` : '') +
+    `<p class="small">${all.length} sent, ${fresh.length} new. ✓ Accept puts the suggested value in the map layer for everyone.</p>` +
+    fresh.sort(by).map(row).join('') +
+    (old.length ? `<button type="button" class="sec sgold">${sug.showOld ? '▾' : '▸'} Reviewed and accepted (${old.length})</button>` + (sug.showOld ? old.sort(by).map(row).join('') : '') : '');
+  const olb = el.querySelector('.sgold'); if (olb) olb.onclick = () => { sug.showOld = !sug.showOld; sugList(); };
+  el.querySelectorAll('.sgi').forEach(div => {
+    const id = div.dataset.id, s = sug.all[id], { fs, db } = cloud.fb, msg = t => { div.querySelector('.sgmsg').textContent = t; };
+    div.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+      const a = b.dataset.a;
+      if (a === 'acc') { b.disabled = true; await fixAccept(id, s, msg); b.disabled = false; }
+      else if (a === 'undo') fs.remove(fs.ref(db, 'corrections/' + acc.get(id))).catch(e => msg('Could not undo: ' + e.message));
+      else if (a === 'go') sugShow(s, FIX_LAYER[s.layer] || []);
+      else if (a === 'rev') fs.update(fs.ref(db, 'suggestions/' + id), { reviewed: !s.reviewed }).catch(e => msg('Could not save: ' + e.message));
+      else if (a === 'del' && confirm('Delete this suggestion for good?' + (acc.has(id) ? '\n(The accepted correction stays on the map.)' : ''))) fs.remove(fs.ref(db, 'suggestions/' + id)).catch(e => msg('Could not delete: ' + e.message));
+    });
+  });
+}
 // light / dark theme (Settings → Appearance)
 function setTheme(t) {
   if (t === 'light') document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
