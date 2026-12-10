@@ -485,7 +485,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <form method="dialog"><button>Close</button></form>
   </dialog>
 
-  <details class="panel" data-k="area" open><summary>1. Area</summary>
+  <details class="panel" data-k="area" open><summary>1. Search</summary>
   <div class="row"><input id="q" list="hlist" placeholder="Search place or map layer name (e.g. Jamuna, Sirajganj)" autocomplete="off"><button id="go" class="sec" style="width:70px;flex:0 0 70px;margin:0">Go</button></div>
   <datalist id="hlist"></datalist>
   <label>Frame aspect ratio <span class="info" data-tip="Shape of the white export frame on the map. Saved images, GIFs and movies use this shape.">ⓘ</span></label>
@@ -996,6 +996,7 @@ function addSuggest(p) {
   const title = (pc.querySelector('b') || {}).textContent || '';
   const rows = [...tbl.querySelectorAll('tr')].map(r => [...r.children].map(c => c.classList.contains('nd') ? '' : c.textContent.trim())) // .nd = no data yet
     .filter(r => r.length === 2 && r[0] && r[0] !== 'Lat, lon');
+  if (title && !rows.some(r => /^name$/i.test(r[0]))) rows.unshift(['Name', title.trim()]); // the item's name (the pop-up's heading) can be corrected too
   const box = document.createElement('div'); box.className = 'sugg';
   const relayout = () => { try { p._updateLayout(); p._updatePosition(); p._adjustPan(); } catch (e) {} };
   const link = (text, fn) => { const a = Object.assign(document.createElement('button'), { type: 'button', textContent: text }); a.onclick = e => { e.preventDefault(); setTimeout(fn); }; return a; }; // after the click: Leaflet must still find the link inside the pop-up, or it closes it
