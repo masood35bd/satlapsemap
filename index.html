@@ -106,6 +106,18 @@
   input, select, button { width:100%; padding:8px; border-radius:6px; border:1px solid var(--line); background:var(--field); color:var(--text); font:inherit; }
   input[type=range] { padding:0; }
   .row { display:flex; gap:8px; } .row > * { flex:1; }
+  /* search box suggestions: names of map layer items, recent searches, and a place search */
+  .row:has(> #q) { position:relative; }
+  #lsug { position:absolute; left:0; right:0; top:100%; margin-top:3px; z-index:1500; max-height:330px; overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.35); padding:3px; }
+  #lsug[hidden] { display:none; }
+  #lsug .ls { display:flex; flex-direction:column; padding:5px 8px; border-radius:6px; cursor:pointer; line-height:1.25; }
+  #lsug .ls:hover, #lsug .ls.on { background:var(--soft); }
+  #lsug .lsn { font-size:13px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #lsug .lsn b { color:var(--acc); }
+  #lsug .lsl { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #lsug .lsh .lsn::before { content:'🕘 '; font-size:11px; } #lsug .lsgo .lsn::before { content:'🔍 '; font-size:11px; }
+  #lsug .lsgo { border-top:1px solid var(--line); border-radius:0 0 6px 6px; }
+  #lsug .lsx { padding:5px 8px; font-size:11px; color:var(--muted); font-style:italic; }
+  .lspulse { animation:lspulse 1s ease-in-out infinite; } @keyframes lspulse { 50% { stroke-opacity:.25; } }
   /* every button green; a tool/mode that is switched on is darker with a white ring */
   button, button.sec, .mk button { cursor:pointer; background:var(--acc); color:#04201a; font-weight:600; border:1px solid transparent; margin-top:10px; }
   button:not(:disabled):hover { background:#4fd6b6; }
@@ -474,7 +486,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   </dialog>
 
   <details class="panel" data-k="area" open><summary>1. Area</summary>
-  <div class="row"><input id="q" list="hlist" placeholder="Search place (e.g. Jamuna river, Sirajganj)" autocomplete="off"><button id="go" class="sec" style="width:70px;flex:0 0 70px;margin:0">Go</button></div>
+  <div class="row"><input id="q" list="hlist" placeholder="Search place or map layer name (e.g. Jamuna, Sirajganj)" autocomplete="off"><button id="go" class="sec" style="width:70px;flex:0 0 70px;margin:0">Go</button></div>
   <datalist id="hlist"></datalist>
   <label>Frame aspect ratio <span class="info" data-tip="Shape of the white export frame on the map. Saved images, GIFs and movies use this shape.">ⓘ</span></label>
   <div id="aspect" style="display:flex;flex-wrap:wrap;gap:6px 16px">
@@ -2024,7 +2036,6 @@ async function search() {
   } catch (e) { setStatus('Search failed: ' + e.message); }
 }
 $('go').onclick = search;
-$('q').onkeydown = e => { if (e.key === 'Enter') search(); };
 
 // ================= Wayback releases + capture dates =================
 let waybackCache = null, dispRel = null;
@@ -3360,6 +3371,119 @@ for (const [a, b] of [['ov-jica', 'ov-jicapt'], ['jicanames', 'jicaptnames'], ['
 const ensureLayerData = async () => { // before saving: make sure switched-on layers are loaded
   if ($('ov-bwdb').checked) await ensureBwdb();
   for (const k of EXTRA_KEYS) if (layerOn(k)) await ensureExtra(k);
+};
+// ================= search box: names of map layer items, with suggestions while typing =================
+// Typing in "Search place" suggests matching names from the map layers (BWDB structures, rivers, roads, haors, polders,
+// canals, embankments...), recent searches and upazilas. Picking one zooms to it, switches its layer on and outlines it
+// for a few seconds. Enter with nothing picked searches places (OpenStreetMap) as before. The layers' data are loaded
+// the first time something is typed (the same files and portal layers the layers use; they stay off until picked).
+const LSRC = [ // key, layer tick to switch on (null: none), how to read the items
+  ['bwdb', 'ov-bwdb', 'pt'], ['wl', 'ov-wl', 'pt'], ['cstr', 'ov-cstr', 'pt'], ['jicapt', 'ov-jica', 'pt'],
+  ['major', 'ov-major', 'ln'], ['roads', 'ov-roads', 'ln'], ['jica', 'ov-jica', 'ln'], ['canal', 'ov-canal', 'ln'], ['emb', 'ov-emb', 'ln'],
+  ['bankp', 'ov-jica', 'ln'], ['dredge', 'ov-dredge', 'ln'], ['haor81', 'ov-haor81', 'ar'], ['haor', 'ov-haor', 'ar'], ['polder', 'ov-polder', 'ar'],
+  ['distn', 'ov-distn', 'nr'], ['upz', null, 'nr'],
+];
+const lsNorm = s => String(s || '').toLowerCase().replace(/[\s\-_.,/()'"]+/g, ' ').trim();
+const ls = { idx: new Map(), loading: null, sel: -1, items: [], hl: null, hlT: 0 };
+const lsLabel = k => k === 'bwdb' ? 'BWDB structures' : k === 'upz' ? 'Upazila' : k === 'distn' ? 'District' : k === 'jicapt' || k === 'bankp' ? 'BWDB river training works' : extra[k].label;
+function lsBox(b, la, lo) { b[0] = Math.min(b[0], la); b[1] = Math.min(b[1], lo); b[2] = Math.max(b[2], la); b[3] = Math.max(b[3], lo); }
+function lsBuild(k, how) { // one entry per name in a layer (pieces with the same name together): { n, t: search text, sub, k, b, its }
+  const data = k === 'bwdb' ? bwdbData : extra[k].data, by = new Map();
+  for (const it of data) {
+    let n, sub = '', b = [90, 180, -90, -180];
+    if (how === 'pt') { n = it[2]; lsBox(b, it[0], it[1]); sub = k === 'bwdb' ? [it[3], it[9], it[8]].filter(Boolean).join(', ') : k === 'wl' ? (it[3] ? it[3] + ' river' : '') : it[3] || ''; }
+    else if (how === 'nr') { n = it[0]; for (const r of it[1]) for (let i = 0; i < r.length; i += 2) lsBox(b, r[i], r[i + 1]); }
+    else { n = it.n; if (it.b) b = it.b.slice(); else for (const r of it.p) for (let i = 0; i < r.length; i += 2) lsBox(b, r[i], r[i + 1]); }
+    n = String(n || '').trim(); if (!n || b[0] > b[2]) continue;
+    const key = lsNorm(n) + '|' + (how === 'pt' ? sub : ''); // points: same name in other places stay separate
+    let e = by.get(key);
+    const alt = [...new Set([it.bwdb, it.biwta, it.sob].filter(a => a && lsNorm(a) !== lsNorm(n)))].join(', '); // BD_Rivers: names used by BWDB, BIWTA, SoB
+    if (!e) by.set(key, e = { n, alt, t: lsNorm(n + ' ' + alt), sub, k, how, b, its: [] });
+    else { lsBox(e.b, b[0], b[1]); lsBox(e.b, b[2], b[3]); }
+    e.its.push(it);
+  }
+  ls.idx.set(k, [...by.values()]);
+}
+function lsLoad() { // load every layer's data once, in the background; suggestions grow as each arrives
+  if (ls.loading) return ls.loading;
+  const one = ([k, , how]) => (k === 'bwdb' ? ensureBwdb() : ensureExtra(k)).then(ok => { if (ok) { lsBuild(k, how); if (!$('lsug').hidden) lsSuggest(); } }).catch(() => {});
+  ls.loading = Promise.all(LSRC.map(one)).then(() => { ls.done = true; if (!$('lsug').hidden) lsSuggest(); });
+  return ls.loading;
+}
+function lsMatch(q) { // best first: whole name, name starts with it, a word starts with it, anywhere in it
+  const out = [];
+  for (const list of ls.idx.values()) for (const e of list) {
+    const i = e.t.indexOf(q); if (i < 0) continue;
+    const r = e.t === q ? 0 : i === 0 ? 1 : e.t[i - 1] === ' ' ? 2 : 3;
+    out.push([r, e]);
+  }
+  out.sort((a, b) => a[0] - b[0] || a[1].n.length - b[1].n.length || a[1].n.localeCompare(b[1].n));
+  return out.slice(0, 12).map(x => x[1]);
+}
+function lsSuggest() {
+  const box = $('lsug'), raw = $('q').value, q = lsNorm(raw);
+  const hist = loadHist().filter(h => !q || lsNorm(h.q).includes(q)).slice(0, q ? 3 : 8).map(h => ({ hist: h, n: h.q, sub: 'Recent search' }));
+  ls.items = hist.concat(q.length >= 2 ? lsMatch(q) : []); ls.sel = -1;
+  const mark = n => { const i = q ? n.toLowerCase().indexOf(q) : -1; return i >= 0 ? esc(n.slice(0, i)) + '<b>' + esc(n.slice(i, i + q.length)) + '</b>' + esc(n.slice(i + q.length)) : esc(n); };
+  box.innerHTML = ls.items.map((e, i) => `<div class="ls${e.hist ? ' lsh' : ''}" data-i="${i}"><span class="lsn">${mark(e.n)}</span>` +
+    `<span class="lsl">${esc(e.hist ? 'Recent search' : lsLabel(e.k) + (e.sub ? ' · ' + e.sub : '') + (e.alt && !lsNorm(e.n).includes(q) ? ' · also ' + e.alt : ''))}</span></div>`).join('') +
+    (q.length >= 2 && !ls.done ? '<div class="lsx">Loading map layer names…</div>' : '') +
+    (q.length >= 2 ? `<div class="ls lsgo" data-i="-2"><span class="lsn">Search places for “${esc(raw.trim())}”</span><span class="lsl">OpenStreetMap · Enter</span></div>` : '');
+  box.hidden = !box.innerHTML;
+}
+function lsMove(d) {
+  const rows = [...$('lsug').querySelectorAll('.ls')]; if (!rows.length) return;
+  ls.sel = (ls.sel + 1 + d + rows.length + 1) % (rows.length + 1) - 1; // -1: back to the typed text
+  rows.forEach((r, i) => r.classList.toggle('on', i === ls.sel)); if (ls.sel >= 0) rows[ls.sel].scrollIntoView({ block: 'nearest' });
+}
+function lsPick(i) {
+  $('lsug').hidden = true;
+  if (i === -2) return search();
+  const e = ls.items[i]; if (!e) return;
+  $('q').value = e.n;
+  if (e.hist) { goTo(e.hist.b); addHist(e.hist); return; }
+  const cb = $(LSRC.find(s => s[0] === e.k)[1] || '_');
+  if (cb && !cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change')); }
+  if ((e.k === 'haor' || e.k === 'haor81') && !$('ov-haorgrp').checked) { $('ov-haorgrp').checked = true; $('ov-haorgrp').dispatchEvent(new Event('change')); }
+  const b = e.b, pad = e.how === 'pt' ? 0.004 : 0; // a point: a little area around it
+  goTo([b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]);
+  lsHighlight(e);
+  setStatus(`${e.n} · ${lsLabel(e.k)}${e.sub ? ' · ' + e.sub : ''}`);
+}
+// the picked item drawn in yellow over the map for a few seconds
+function lsHighlight(e) {
+  if (ls.hl) ls.hl.remove(); clearTimeout(ls.hlT);
+  const st = { color: '#ffea00', weight: 6, opacity: .95, fill: false, interactive: false }, g = ls.hl = L.layerGroup().addTo(map);
+  const pairs = r => { const a = []; for (let i = 0; i < r.length; i += 2) a.push([r[i], r[i + 1]]); return a; };
+  for (const it of e.its.slice(0, 200)) {
+    if (e.how === 'pt') L.circleMarker([it[0], it[1]], { radius: 14, color: '#ffea00', weight: 4, fillOpacity: 0, className: 'lspulse', interactive: false }).addTo(g);
+    else if (e.how === 'ln') it.p.forEach(r => L.polyline(pairs(r), st).addTo(g));
+    else (e.how === 'nr' ? it[1] : it.p).forEach(r => L.polygon(pairs(r), st).addTo(g));
+  }
+  ls.hlT = setTimeout(() => { g.remove(); if (ls.hl === g) ls.hl = null; }, 8000);
+}
+$('q').removeAttribute('list'); // our own list instead of the browser's
+{
+  const box = document.createElement('div'); box.id = 'lsug'; box.hidden = true; $('q').parentNode.appendChild(box);
+  box.addEventListener('mousedown', ev => ev.preventDefault()); // keep the typing box focused
+  box.addEventListener('click', ev => { const r = ev.target.closest('.ls'); if (r) lsPick(+r.dataset.i); });
+}
+let lsT = 0;
+$('q').addEventListener('input', () => { if (lsNorm($('q').value).length >= 2) lsLoad(); clearTimeout(lsT); lsT = setTimeout(lsSuggest, 120); });
+$('q').addEventListener('focus', () => lsSuggest());
+$('q').addEventListener('blur', () => setTimeout(() => { $('lsug').hidden = true; }, 150));
+$('q').onkeydown = ev => {
+  const open = !$('lsug').hidden;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { if (!open) lsSuggest(); lsMove(ev.key === 'ArrowDown' ? 1 : -1); ev.preventDefault(); }
+  else if (ev.key === 'Escape') $('lsug').hidden = true;
+  else if (ev.key === 'Enter') {
+    ev.preventDefault();
+    const r = open && ls.sel >= 0 && $('lsug').querySelectorAll('.ls')[ls.sel];
+    if (r) return lsPick(+r.dataset.i);
+    const q = lsNorm($('q').value), exact = ls.items.find(e => !e.hist && e.t === q); // the typed name is exactly a layer item: go there
+    if (exact) return lsPick(ls.items.indexOf(exact));
+    $('lsug').hidden = true; search();
+  }
 };
 // light / dark theme (Settings → Appearance)
 function setTheme(t) {
