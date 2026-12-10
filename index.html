@@ -3493,7 +3493,9 @@ function ghDropKey() { if (confirm('Remove the GitHub key from this browser? ✓
 const ghFileOf = k => k === 'bwdb' ? 'bwdb-structures.js' : extra[k] && extra[k].file;
 const ghB64 = s => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.slice(fr.result.indexOf(',') + 1)); fr.readAsDataURL(new Blob([s])); });
 const ghParse = line => Function('"use strict"; return (' + line + ')')(); // one item line of our own data file
-const ghLine = it => Array.isArray(it) ? JSON.stringify(it) : '{' + Object.entries(it).map(([k, v]) => k + ':' + JSON.stringify(v)).join(',') + '}';
+let ghEsc = false; // the file writes ' & < > as \u0027 etc. (as PowerShell does): new lines do the same
+const ghStr = v => { const s = JSON.stringify(v); return ghEsc && typeof v === 'string' ? s.replace(/['&<>]/g, c => '\\u00' + c.charCodeAt(0).toString(16)) : s; };
+const ghLine = it => Array.isArray(it) ? '[' + it.map(ghStr).join(',') + ']' : '{' + Object.entries(it).map(([k, v]) => k + ':' + (Array.isArray(v) ? JSON.stringify(v) : ghStr(v))).join(',') + '}';
 // the item with this key (fkOf) among the file's item lines: its index, or -1
 function ghFind(items, fk) {
   const [la, lo] = fk.split(','), pre = '[' + la + ',' + lo + ',', inP = 'p:[[' + la + ',' + lo + ',';
@@ -3513,6 +3515,7 @@ async function ghEdit(k, edit) {
     const lines = text.split('\n'), a = lines.findIndex(l => /^window\.\w+ = \[\s*$/.test(l)), z = lines.lastIndexOf('];');
     if (a < 0 || z <= a) throw new Error(path + ' is not in the expected layout');
     const items = lines.slice(a + 1, z).filter(l => l.trim()).map(l => l.replace(/,\s*$/, ''));
+    ghEsc = /\\u00(27|26|3c|3e)/.test(text);
     const what = edit(items); if (!what) return '';
     const out = [...lines.slice(0, a + 1), items.join(',\n'), ...lines.slice(z)].join('\n');
     const r = await ghApi('/contents/' + path, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
