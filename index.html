@@ -264,6 +264,7 @@
   #conall .cren { flex:1; min-width:0; padding:2px 5px; font-size:12px; margin:0; }
   .sgpop .cedit { display:grid; grid-template-columns:auto 1fr; gap:3px 6px; align-items:center; max-height:260px; overflow:auto; }
   .sgpop .cedit label { margin:0; font-size:11px; color:#555; white-space:nowrap; } .sgpop .cedit input { padding:2px 5px; font-size:12px; margin:0; width:100%; box-sizing:border-box; }
+  .sgpop .cedit textarea.cnote { padding:3px 5px; font:12px/1.35 inherit; margin:0; width:100%; box-sizing:border-box; resize:vertical; min-height:48px; } /* Description (of the whole contribution) */
   #conall .cdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
   #conall .mk.hi { background:rgba(45,136,240,.22); box-shadow:0 0 0 2px #2D88F0; border-radius:4px; }
   .cst.new { background:#ff7a00; color:#000; } .cst.added { background:#2e7d32; color:#fff; } .cst.rejected { background:#777; color:#fff; }
@@ -1651,6 +1652,7 @@ function conEditForm(d, uid, id, r, i) {
   for (const [k, v] of conOrder(layer, Object.entries(a))) if (!used.has(k)) rows.push([conKey(k), v]); // anything else it was sent with
   const box = d.querySelector('.cfeat');
   box.innerHTML = '<div class="cedit"><label>Name</label><input class="cen" maxlength="200" value="' + esc(f.n || '') + '">' +
+    '<label>Description</label><textarea class="cnote" rows="3" maxlength="1000" title="Description and source of the whole contribution (all its items)">' + esc(r.note || '') + '</textarea>' +
     rows.map(([k, v]) => {
       const ch = (CON_CHOICES[layer] || {})[k], lk = !ch && window.SUGGEST_LISTS && nameListFor(k), cur = v || '';
       const listed = ch ? ch.includes(cur) : nameInList(lk, cur), sel = listed ? cur : cur ? NAME_OTHER : '';
@@ -1669,7 +1671,9 @@ function conEditForm(d, uid, id, r, i) {
   box.querySelector('.ces').onclick = () => {
     const na = {}; box.querySelectorAll('input[data-k]').forEach(inp => conSet(na, inp.dataset.k, inp.value));
     con.reopen = `${uid}/${id}#${i}`; // the map is redrawn from the saved data: open this item again
-    fs.update(fs.ref(db, `contributions/${uid}/${id}/feats/${i}`), { n: box.querySelector('.cen').value.trim().slice(0, 200), a: na })
+    // one save: this item's name and attributes, and the contribution's Description
+    fs.update(fs.ref(db, `contributions/${uid}/${id}`), { [`feats/${i}/n`]: box.querySelector('.cen').value.trim().slice(0, 200), [`feats/${i}/a`]: na,
+      note: box.querySelector('.cnote').value.trim().slice(0, 1000) })
       .then(() => msg('Saved.')).catch(e => { con.reopen = null; msg('Could not save: ' + e.message); });
   };
 }
