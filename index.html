@@ -2426,56 +2426,8 @@ Object.keys(GROUPS).forEach(g => {
   cb.onchange = () => { store('ov-' + g, cb.checked); ovVersion++; refreshOverlays().then(() => frames.length && showItem(pos)); };
 });
 
-// ---- BWDB works layers: kept on the BWDB ArcGIS portal (hosted feature layers shared publicly) and loaded from there
-// when first switched on. Their data files are not published with the site; the base layers (rivers, roads, district
-// names, contours) still are.
-const bwdbSvc = n => `https://gisportal.bwdb.gov.bd/server/rest/services/Hosted/${n}/FeatureServer/0`;
-// all features of a portal layer as GeoJSON (WGS 84), 2000 at a time
-async function bwdbFetch(name) {
-  const out = [];
-  for (let off = 0; ;) {
-    const body = new URLSearchParams({ where: '1=1', outFields: '*', outSR: '4326', f: 'geojson', orderByFields: 'objectid', resultOffset: off, resultRecordCount: 2000 });
-    const j = await (await fetch(bwdbSvc(name) + '/query', { method: 'POST', body })).json();
-    if (j.error) throw new Error(j.error.message || 'error ' + j.error.code);
-    const fs = j.features || []; out.push(...fs); off += fs.length;
-    if (!fs.length || (fs.length < 2000 && !(j.properties && j.properties.exceededTransferLimit))) return out;
-  }
-}
-// portal GeoJSON -> the same items and rows the data files held (see export-portal-geojson.ps1 for the field names)
-const s0 = v => v == null ? '' : String(v), r6 = v => Math.round(v * 1e6) / 1e6;
-const flatLL = c => { const a = []; for (const q of c) a.push(r6(q[1]), r6(q[0])); return a; }; // [[lon, lat], ...] -> [lat, lon, lat, lon...]
-const geoLines = g => !g ? [] : (g.type === 'LineString' ? [g.coordinates] : g.coordinates).map(flatLL);
-const geoRings = g => !g ? [] : (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).flatMap(pl => pl.map(flatLL));
-const fromItems = (m, geo, fix) => fs => fs.map(f => {
-  const pr = f.properties || {}, o = {}; for (const k in m) o[k] = s0(pr[m[k]]);
-  if (fix) fix(o); o.p = geo(f.geometry); return o;
-}).filter(o => o.p.length);
-const fromRows = cols => fs => fs.filter(f => f.geometry).map(f => [r6(f.geometry.coordinates[1]), r6(f.geometry.coordinates[0]), ...cols.map(c => s0((f.properties || {})[c]))]);
-const WORKS_FIELDS = { k: 'kind', n: 'name', t: 'data_type', wt: 'work_type', ct: 'canal_type', st: 'status', pol: 'polder', prj: 'project', pno: 'project_no', ch: 'chainage', rem: 'remarks', ds: 'description' };
-const JICA_K = { 'Revetment / bank protection': 'rev', 'Hard point / spur': 'hp', 'Embankment / BRE': 'emb' }, HAOR_G = { 'Surma-Baulai 52': 'S', 'JICA 29': 'J' };
-const BWDB_REMOTE = { // layer key -> [portal layer, converter]
-  canal: ['Canals_and_khals', fromItems(WORKS_FIELDS, geoLines)],
-  emb: ['Embankments', fromItems(WORKS_FIELDS, geoLines)],
-  bankp: ['Bank_protection', fromItems(WORKS_FIELDS, geoLines)],
-  dredge: ['Dredging_reexcavation', fromItems(WORKS_FIELDS, geoLines)],
-  jica: ['JICA_river_works', fromItems({ n: 'name', k: 'kind', st: 'status' }, geoLines, o => { o.k = JICA_K[o.k] || o.k; })],
-  haor: ['Haor_boundaries', fromItems({ n: 'name', sys: 'haor_system', km2: 'area_km2', type: 'haor_type', eih: 'eih', ech: 'ech', iba: 'iba' }, geoRings)],
-  haor81: ['Haors_52_29', fromItems({ n: 'name', g: 'haor_group', ha: 'area_ha', div: 'bwdb_division', emb: 'embankment_km', crest: 'crest_level_m_pwd', type: 'embankment_type' }, geoRings, o => { o.g = HAOR_G[o.g] || o.g; })],
-  polder: ['Coastal_polders', fromItems({ n: 'polder', pl: 'place', iwm: 'iwm_id', km2: 'area_km2', pop: 'population', cul: 'cultivable_ha', emb: 'embankment_km', reg: 'regulators',
-    fl: 'flushing_inlets', dch: 'drainage_channel_km', dist: 'district', upz: 'upazila', sch: 'scheme', zone: 'zone', circ: 'circle', div: 'division', sub: 'subdivision' }, geoRings)],
-  wl: ['BWDB_WL_stations', fromRows(['station', 'river', 'status', 'gauge_type', 'sensor', 'structure_type', 'remarks', 'division'])],
-  cstr: ['Canal_structures', fromRows(['name', 'type', 'work_type', 'status', 'polder', 'vents', 'project', 'description', 'remarks'])],
-  jicapt: ['JICA_structures', fromRows(['name', 'kind', 'status'])],
-  bwdb: ['BWDB_hydraulic_structures', fromRows(['name', 'type', 'scheme', 'year', 'status', 'division', 'district', 'upazila', 'structure_id', 'region', 'circle', 'zone',
-    'union_name', 'village', 'no_of_vent', 'vent_height', 'vent_width', 'vent_dia', 'gate_type', 'invert_level'])],
-};
-async function bwdbLoad(k, label) { // the layer's data from the portal, or null (failed: message shown)
-  setOv(`Loading ${label} from the BWDB portal…`);
-  try { const d = BWDB_REMOTE[k][1](await bwdbFetch(BWDB_REMOTE[k][0])); setOv(''); return d; }
-  catch (e) { setOv(`${label}: could not load from the BWDB portal (${e.message}).`); return null; }
-}
-
-// ---- BWDB hydraulic structures (points, from the BWDB portal)
+// ---- BWDB hydraulic structures (points, from bwdb-structures.js)
+// (the BWDB works layers load from their data files published with the site, like the base layers)
 // row: [lat, lon, name, type, scheme, year, status, division, district, upazila, structureId, region,
 //       circle, zone, union, village, noOfVent, ventHeight, ventWidth, ventDia, gateType, invertLevel] (built by convert-bwdb-structures.ps1)
 // Drawn on one canvas (not 17,000 separate markers) and only for points in view, so the map stays fast.
@@ -2483,18 +2435,23 @@ const BWDB_COLOR = '#ff3b30';
 let bwdbData = [], bwdbCells = new Map(), bwdbLoading = null;
 const bwdbOn = () => $('ov-bwdb').checked && bwdbData.length > 0;
 const cellKey = (i, j) => i * 10000 + j; // 0.1° grid cells
-function ensureBwdb() { // load the structures from the BWDB portal only when the layer is first switched on
+function ensureBwdb() { // load the 5 MB data file only when the layer is first switched on
   if (bwdbData.length) return Promise.resolve(true);
-  return bwdbLoading || (bwdbLoading = bwdbLoad('bwdb', 'BWDB structures').then(d => {
-    if (!d) { bwdbLoading = null; return false; } // try again on the next tick
-    bwdbData = d;
-    for (const r of bwdbData) {
-      const k = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10));
-      (bwdbCells.get(k) || bwdbCells.set(k, []).get(k)).push(r);
-    }
-    if (typeof add !== 'undefined' && add.items.has('bwdb')) addPut('bwdb'); // accepted contributions
-    if (typeof fix !== 'undefined' && fix.map.size) fixNames('bwdb'); // accepted corrections (new names)
-    ovVersion++; return true;
+  return bwdbLoading || (bwdbLoading = new Promise(res => {
+    setOv('Loading BWDB structures…');
+    const s = document.createElement('script'); s.src = 'bwdb-structures.js';
+    s.onload = () => {
+      bwdbData = window.BWDB_STRUCTURES || []; delete window.BWDB_STRUCTURES;
+      for (const r of bwdbData) {
+        const k = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10));
+        (bwdbCells.get(k) || bwdbCells.set(k, []).get(k)).push(r);
+      }
+      if (typeof add !== 'undefined' && add.items.has('bwdb')) addPut('bwdb'); // accepted contributions
+      if (typeof fix !== 'undefined' && fix.map.size) fixNames('bwdb'); // accepted corrections (new names)
+      setOv(''); ovVersion++; res(true);
+    };
+    s.onerror = () => { bwdbLoading = null; setOv('BWDB structures: bwdb-structures.js was not found next to this page.'); res(false); };
+    document.head.appendChild(s);
   }));
 }
 function bwdbInBounds(b) { // b: L.LatLngBounds
@@ -2639,7 +2596,6 @@ function ensureExtra(k) { // load a data file only when its layer is first switc
     if (typeof fix !== 'undefined' && fix.map.size && FIX_KEYS.includes(k)) fixNames(k); // accepted corrections (new names)
     ovVersion++; return true;
   };
-  if (BWDB_REMOTE[k]) return d.loading || (d.loading = bwdbLoad(k, d.label).then(data => data ? got(data) : (d.loading = null, false))); // BWDB works: from the portal
   return d.loading || (d.loading = new Promise(res => {
     setOv(`Loading ${d.label}…`);
     const s = document.createElement('script'); s.src = d.file;
@@ -3406,7 +3362,7 @@ const ensureLayerData = async () => { // before saving: make sure switched-on la
 // Typing in "Search place" suggests matching names from the map layers (BWDB structures, rivers, roads, haors, polders,
 // canals, embankments...), recent searches and upazilas. Picking one zooms to it, switches its layer on and outlines it
 // for a few seconds. Enter with nothing picked searches places (OpenStreetMap) as before. The layers' data are loaded
-// the first time something is typed (the same files and portal layers the layers use; they stay off until picked).
+// the first time something is typed (the same data files the layers use; they stay off until picked).
 const LSRC = [ // key, layer tick to switch on (null: none), how to read the items
   ['bwdb', 'ov-bwdb', 'pt'], ['wl', 'ov-wl', 'pt'], ['cstr', 'ov-cstr', 'pt'], ['jicapt', 'ov-jica', 'pt'],
   ['major', 'ov-major', 'ln'], ['roads', 'ov-roads', 'ln'], ['jica', 'ov-jica', 'ln'], ['canal', 'ov-canal', 'ln'], ['emb', 'ov-emb', 'ln'],
@@ -3516,7 +3472,7 @@ $('q').onkeydown = ev => {
   }
 };
 // ================= corrections: suggestions the owner accepted, applied to the map layers for everyone =================
-// The layers' data stay as they are on the BWDB portal and in the data files; an accepted suggestion is kept in the Realtime
+// The layers' data stay as they are in the data files; an accepted suggestion is kept in the Realtime
 // Database at corrections/{id} = { sid: suggestion id, lk: layer key, fk: item key, field, value, feature, layer, lat, lng, at }
 // (everyone reads them, only the owner writes), and the page puts the new value in the item's pop-up (a new name also on the
 // map, in saved maps and in the search box). The owner sees every suggestion in "5. Contribute to map layers" with ✓ Accept.
