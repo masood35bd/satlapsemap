@@ -290,6 +290,8 @@
   #sugall .sgmsg { font-size:11.5px; color:var(--acc); } #sugall .sgmsg:empty { display:none; }
   #sugall .sgold { width:100%; margin-top:6px; font-size:12px; padding:5px; }
   .bwpop td.fixd { color:#0a7a5c; font-weight:600; }
+  .sgpop .conin { color:#0a7a5c; font-weight:600; font-size:12px; align-self:center; }
+  #conall [data-rm] { color:#2ecc71; font-weight:700; }
   #conall .mk.hi { background:rgba(45,136,240,.22); box-shadow:0 0 0 2px #2D88F0; border-radius:4px; }
   .cst.new { background:#ff7a00; color:#000; } .cst.added { background:#2e7d32; color:#fff; } .cst.rejected { background:#777; color:#fff; }
   #conmine button { width:auto; margin:4px 6px 0 0; padding:3px 10px; font-size:11.5px; }
@@ -1541,11 +1543,14 @@ function conList() {
       const k = uid + '/' + id, open = con.open.has(k), st = r.status || 'new';
       return `<div class="mk mkf conrow${con.hi && con.hi.startsWith(k + '#') ? ' hi' : ''}" data-k="${esc(k)}"><button type="button" data-tg>${open ? '▾' : '▸'}</button>` +
         `<span class="fn" title="${esc((r.layer || '') + ' · ' + (r.name || ''))}"><span class="cdot" style="background:${CON_COLOR[st] || CON_COLOR.new}"></span>${esc(r.layer || 'Contribution')} · ${esc(r.name || 'user')}</span>` +
-        `<span class="len">${r.count || r.feats.length} · ${ST[st] || ST.new}${r.at ? ' · ' + new Date(r.at).toLocaleDateString() : ''}</span><button type="button" data-go title="Show on map">⌖</button></div>` +
+        `<span class="len">${r.count || r.feats.length} · ${ST[st] || ST.new}${r.at ? ' · ' + new Date(r.at).toLocaleDateString() : ''}</span>` + (add.byCid.has(k) ? '<button type="button" data-rm title="In the map layer · click to take it out">✓</button>' : '<button type="button" data-acc title="Accept into the map layer">＋</button>') +
+        `<button type="button" data-go title="Show on map">⌖</button></div>` +
         (open ? '<div class="mkin">' + r.feats.map((f, i) => f ? `<div class="mk conitem${con.hi === k + '#' + i ? ' hi' : ''}" data-k="${esc(k)}" data-i="${i}"><span class="fn">${ic[f.g] || '•'} ${esc(f.n || '(no name)')}</span>` +
           `<button type="button" data-ren title="Rename">✎</button><button type="button" data-goi title="Show on map and open its details">⌖</button></div>` : '').join('') + '</div>' : '');
     }).join('');
   const rec = k => recs.find(([u, i]) => u + '/' + i === k);
+  el.querySelectorAll('[data-acc],[data-rm]').forEach(b => b.onclick = () => { const k = b.parentElement.dataset.k, x = rec(k); if (!x) return;
+    const msg = t => setStatus(t); if (b.dataset.acc !== undefined) addAccept(x[0], x[1], x[2], msg); else addRemove(x[0], x[1], msg); });
   el.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.parentElement.dataset.k; con.open.has(k) ? con.open.delete(k) : con.open.add(k); conList(); });
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => { const x = rec(b.parentElement.dataset.k); if (!x) return; await conShowLayer();
     const r = x[2]; if (r.b) map.fitBounds([[r.b[0], r.b[1]], [r.b[2], r.b[3]]], { maxZoom: 16, padding: [40, 40] }); });
@@ -1557,6 +1562,7 @@ function conList() {
     let done = false;
     const save = ok => { if (done) return; done = true;
       if (!ok || inp.value.trim() === (x[2].feats[i].n || '')) { conList(); return; }
+      addSync(row.dataset.k, i, { n: inp.value.trim().slice(0, 200) }); // accepted: the map layer's copy too
       const { fs, db } = cloud.fb; fs.update(fs.ref(db, `contributions/${row.dataset.k}/feats/${i}`), { n: inp.value.trim().slice(0, 200) }).catch(e => { alert('Could not rename: ' + e.message); conList(); }); };
     inp.onkeydown = e => { if (e.key === 'Enter') save(true); if (e.key === 'Escape') save(false); };
     inp.onblur = () => save(true);
@@ -1657,10 +1663,14 @@ function conPopup(uid, id, r, i) {
 
     '<div class="sbtns"><button type="button" data-s="added">Mark added</button><button type="button" class="sec" data-s="rejected">Not added</button>' +
     (r.status && r.status !== 'new' ? '<button type="button" class="sec" data-s="new">Mark waiting</button>' : '') + '</div>' +
+    (add.byCid.has(uid + '/' + id) ? '<div class="sbtns"><span class="conin">✓ In the map layer</span><button type="button" class="sec cnx">↶ Remove from map layer</button></div>'
+      : '<div class="sbtns"><button type="button" class="cna" title="Add its items to the map layer for everyone">✓ Accept into map layer</button></div>') +
     '<div class="sbtns"><button type="button" class="sec cne">Edit</button><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button><button type="button" class="sec cnd">Delete</button></div><div class="sgmsg"></div>';
   const { fs, db } = cloud.fb, ref = fs.ref(db, `contributions/${uid}/${id}`), msg = t => { d.querySelector('.sgmsg').textContent = t; };
   d.querySelectorAll('[data-s]').forEach(b => b.onclick = () => fs.update(ref, { status: b.dataset.s }).catch(e => msg('Could not save: ' + e.message)));
   d.querySelector('.cnk').onclick = () => conKml(r);
+  if (d.querySelector('.cna')) d.querySelector('.cna').onclick = () => setTimeout(() => addAccept(uid, id, r, msg));
+  if (d.querySelector('.cnx')) d.querySelector('.cnx').onclick = () => setTimeout(() => addRemove(uid, id, msg));
   d.querySelector('.cnm').onclick = () => { conToMarks(r); msg('Copied to 4. My Placemarks and Paths.'); };
   d.querySelector('.cnd').onclick = () => { if (confirm('Delete this whole contribution for good?')) fs.remove(ref).catch(e => msg('Could not delete: ' + e.message)); };
   d.querySelector('.cne').onclick = () => setTimeout(() => conEditForm(d, uid, id, r, i)); // after the click (Leaflet checks the clicked button is still in the pop-up)
@@ -1698,6 +1708,7 @@ function conEditForm(d, uid, id, r, i) {
     const na = {}; box.querySelectorAll('input[data-k]').forEach(inp => conSet(na, inp.dataset.k, inp.value));
     con.reopen = `${uid}/${id}#${i}`; // the map is redrawn from the saved data: open this item again
     // one save: this item's name and attributes, and the contribution's Description
+    addSync(uid + '/' + id, i, { n: box.querySelector('.cen').value.trim().slice(0, 200), a: na }); // accepted: the map layer's copy too
     fs.update(fs.ref(db, `contributions/${uid}/${id}`), { [`feats/${i}/n`]: box.querySelector('.cen').value.trim().slice(0, 200), [`feats/${i}/a`]: na,
       note: box.querySelector('.cnote').value.trim().slice(0, 1000) })
       .then(() => msg('Saved.')).catch(e => { con.reopen = null; msg('Could not save: ' + e.message); });
@@ -2481,6 +2492,7 @@ function ensureBwdb() { // load the structures from the BWDB portal only when th
       const k = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10));
       (bwdbCells.get(k) || bwdbCells.set(k, []).get(k)).push(r);
     }
+    if (typeof add !== 'undefined' && add.items.has('bwdb')) addPut('bwdb'); // accepted contributions
     if (typeof fix !== 'undefined' && fix.map.size) fixNames('bwdb'); // accepted corrections (new names)
     ovVersion++; return true;
   }));
@@ -2623,6 +2635,7 @@ function ensureExtra(k) { // load a data file only when its layer is first switc
   const got = data => { // prepare the loaded items for drawing
     d.data = data; if (k === 'haor' || k === 'haor81' || k === 'polder') d.data.forEach(prepHaor);
     if (['river', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'contour'].includes(k)) d.data.forEach(prepRiver);
+    if (typeof add !== 'undefined' && add.items.has(k)) addPut(k); // accepted contributions
     if (typeof fix !== 'undefined' && fix.map.size && FIX_KEYS.includes(k)) fixNames(k); // accepted corrections (new names)
     ovVersion++; return true;
   };
@@ -3522,12 +3535,22 @@ const POP0 = { bwdb: bwdbPopup, wl: wlPopup, cstr: cstrPopup, jicapt: jicaPtPopu
   haor: haorPopup, haor81: haor81Popup, polder: polderPopup, work: workPopup };
 const popOf = (k, it) => ['canal', 'emb', 'bankp', 'dredge'].includes(k) ? POP0.work(k, it) : POP0[k](it);
 function fixHtml(html, k, it) {
-  const f = fix.map.get(k + '|' + fkOf(it)); if (!f || typeof html !== 'string') return html;
+  const f = fix.map.get(k + '|' + fkOf(it)), ad = it && it._add; if ((!f && !ad) || typeof html !== 'string') return html;
   const t = document.createElement('template'); t.innerHTML = html;
   const tbl = t.content.querySelector('table.bwpop'); if (!tbl) return html;
-  for (const [field, value] of Object.entries(f)) {
+  const rowOf = field => [...tbl.rows].find(r => r.cells.length === 2 && r.cells[0].textContent.trim().toLowerCase() === field.toLowerCase());
+  if (ad) { // an accepted contribution: what it was sent with is shown (in place of the layer's defaults), with rows added where the pop-up has none
+    const foot = [...tbl.rows].find(r => r.cells.length === 2 && /^(Layer|Source|Lat, lon)$/.test(r.cells[0].textContent.trim()));
+    for (const [field, value] of Object.entries(ad)) {
+      let tr = rowOf(field); if (tr && !tr.cells[1].classList.contains('nd') && tr.cells[1].textContent.trim().startsWith(value)) continue; // already shown (e.g. "1.5 m")
+      if (!tr) { tr = tbl.insertRow(foot ? foot.rowIndex : -1); tr.insertCell().textContent = field; tr.insertCell(); }
+      tr.cells[1].className = ''; tr.cells[1].textContent = value;
+    }
+    const tr = tbl.insertRow(foot ? foot.rowIndex : -1); tr.insertCell().textContent = 'Added'; tr.insertCell().textContent = 'User contribution';
+  }
+  for (const [field, value] of Object.entries(f || {})) {
     if (field === 'Name') continue; // names are changed in the data itself
-    let tr = [...tbl.rows].find(r => r.cells.length === 2 && r.cells[0].textContent.trim().toLowerCase() === field.toLowerCase());
+    let tr = rowOf(field);
     if (!tr) { // an item the pop-up did not have: added before Layer / Lat, lon
       const foot = [...tbl.rows].find(r => r.cells.length === 2 && /^(Layer|Source|Lat, lon)$/.test(r.cells[0].textContent.trim()));
       tr = tbl.insertRow(foot ? foot.rowIndex : -1); tr.insertCell().textContent = field; tr.insertCell();
@@ -3623,14 +3646,108 @@ async function fixAccept(id, s, msg) {
     sugShow(s, [hit.k]); setStatus(`Correction accepted: ${s.feature || 'item'} · ${s.field} = ${s.value}`);
   } catch (e) { msg('Could not save: ' + e.message + (/permission/i.test(e.message) ? ' (add the "corrections" rules to the database rules)' : '')); }
 }
+// ================= accepted contributions: items users sent, added to their map layer for everyone =================
+// The owner's ✓ Accept copies a contribution to additions/{id} = { cid: 'uid/id', layer, feats, at } in the Realtime Database
+// (everyone reads, only the owner writes). The page turns each item into the layer's own kind of item (drawn, named, searchable
+// and with a pop-up like the others); attributes the layer's data has no place for are shown in the pop-up as sent.
+var add = { list: {}, byCid: new Map(), items: new Map(), off: null };
+const ADD_KEY = { 'BWDB structures': { pt: 'bwdb' }, 'BWDB river training works': { pt: 'jicapt', ln: 'jica', pg: 'jica' }, 'BWDB WL stations': { pt: 'wl' },
+  'Haor boundaries': { pg: 'haor' }, 'Coastal polders': { pg: 'polder' }, 'Irrigation canals & khals': { ln: 'canal', pg: 'canal' }, Embankment: { ln: 'emb', pg: 'emb' },
+  'Dredging & re-excavation': { ln: 'dredge', pg: 'dredge' }, 'Canal structures': { pt: 'cstr' }, BD_Rivers: { ln: 'major', pg: 'major' }, BD_Roads: { ln: 'roads', pg: 'roads' } };
+const addKeyOf = (layer, f) => f && f.c && f.c.length && (ADD_KEY[layer] || {})[f.g];
+function addAttrs(layer, a) { // the item's attributes under the layer's own names: { label: value }
+  const O = CON_ORDERS[layer], out = {};
+  for (const [k, v] of Object.entries(a || {})) {
+    if (!v) continue;
+    const r = O ? conRank(layer, k) : 1e9, label = O && r < O.length ? O[r][0] : conKey(k);
+    if (!(label in out)) out[label] = String(v);
+  }
+  return out;
+}
+function addItem(layer, f, aid, i) { // a contribution's item as an item of its layer's data
+  const lk = addKeyOf(layer, f); if (!lk) return null;
+  const A = addAttrs(layer, f.a), low = Object.fromEntries(Object.entries(A).map(([k, v]) => [k.toLowerCase(), v]));
+  const g = (...ls) => { for (const l of ls) if (low[l.toLowerCase()]) return low[l.toLowerCase()]; return ''; };
+  const num = v => String(v).replace(/\s*m$/i, ''), n = String(f.n || '').trim();
+  let it;
+  if (f.g === 'pt') {
+    const [la, lo] = f.c[0][0];
+    it = lk === 'bwdb' ? [la, lo, n, g('Type'), g('Project/Scheme'), g('Construction year', 'Year'), g('Status'), g('Division'), g('District'), g('Upazila'), '', '',
+        g('Circle'), g('Zone'), g('Union'), g('Village'), g('No of vent'), num(g('Height of vent')), num(g('Width of vent')), num(g('Diameter of vent')), g('Gate Type'), num(g('Invert level'))]
+      : lk === 'wl' ? [la, lo, n, g('River'), g('Status'), g('Gauge type', 'Gauge'), g('Sensor'), g('Structure'), g('Remarks'), g('Division')]
+      : lk === 'cstr' ? [la, lo, n, g('Type'), g('Work'), g('Status'), g('Polder', 'Polder/Haor'), g('No of vent'), g('Project/Scheme'), g('Description'), g('Remarks')]
+      : [la, lo, n, g('Type'), g('Status')];
+  } else {
+    const p = f.c.map(part => { const q = []; for (const c of part) q.push(c[0], c[1]); if (f.g === 'pg' && !FIX_AREA.includes(lk) && q.length > 2) q.push(q[0], q[1]); return q; }).filter(q => q.length >= 4);
+    if (!p.length) return null;
+    const t = g('Type');
+    it = lk === 'jica' ? { n, k: /hard|spur|groyne|crossbar|closure/i.test(t) ? 'hp' : /embank|dyke|bre/i.test(t) ? 'emb' : 'rev', st: g('Status'), p }
+      : lk === 'major' ? { n, w: g('Width'), p }
+      : lk === 'roads' ? { n, c: Math.max(0, ROAD_CLASS.findIndex(c => (g('Class') || t).toLowerCase().startsWith(c[0].split(' ')[0].toLowerCase()))), t: g('Road type'), sf: g('Surface'), fr: g('From'), to: g('To'), p }
+      : lk === 'haor' ? { n, sys: '', km2: g('Area (km²)', 'Area'), type: t, p }
+      : lk === 'polder' ? { n: n.replace(/^polder\s+/i, '') || g('Polder'), dist: g('District'), upz: g('Upazila'), div: g('Division'), p }
+      : { k: '', n, st: g('Status'), pol: g('Polder/Haor', 'Polder/Haor/Scheme area', 'Polder'), prj: g('Project/Scheme'), ch: '', rem: g('Remarks'), ds: g('Description'), p };
+    if (lk === 'roads' && it.c < 0) it.c = 3;
+    if (FIX_AREA.includes(lk)) prepHaor(it); else prepRiver(it);
+  }
+  it._add = A; it._aid = aid + '#' + i;
+  return [lk, it];
+}
+function addPut(k) { // the layer's loaded data: the accepted items in, earlier copies out
+  if (!FIX_KEYS.includes(k) || !fixData(k).length) return;
+  const mine = add.items.get(k) || [];
+  if (k === 'bwdb') {
+    bwdbData = bwdbData.filter(r => !r._aid).concat(mine);
+    for (const [ck, c] of bwdbCells) { const kept = c.filter(r => !r._aid); if (kept.length !== c.length) bwdbCells.set(ck, kept); }
+    for (const r of mine) { const ck = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10)); (bwdbCells.get(ck) || bwdbCells.set(ck, []).get(ck)).push(r); }
+  } else extra[k].data = extra[k].data.filter(it => !it._aid).concat(mine);
+}
+function addSet(list) {
+  add.list = list || {}; add.byCid = new Map(); add.items = new Map();
+  for (const [aid, x] of Object.entries(add.list)) {
+    if (!x || !Array.isArray(x.feats)) continue;
+    if (x.cid) add.byCid.set(x.cid, aid);
+    x.feats.forEach((f, i) => { const r = f && addItem(x.layer, f, aid, i); if (r) (add.items.get(r[0]) || add.items.set(r[0], []).get(r[0])).push(r[1]); });
+  }
+  for (const k of FIX_KEYS) addPut(k);
+  fixAll(); if (typeof conList === 'function') conList();
+}
+if (FIREBASE_CONFIG) fetch(FIREBASE_CONFIG.databaseURL + '/additions.json').then(r => r.ok ? r.json() : null).then(j => { if (j && !add.off) addSet(j); }).catch(() => {});
+// owner: accept a contribution into its layer, or take it out again
+async function addAccept(uid, id, r, msg) {
+  const ok = r.feats.filter(f => addKeyOf(r.layer, f)).length, skip = r.feats.filter(Boolean).length - ok;
+  if (!ADD_KEY[r.layer]) { msg(`"${r.layer}" is not one of the map layers, so it cannot be added.`); return; }
+  if (!ok) { msg(`None of its items fit ${r.layer} (wrong kind: points, lines or areas).`); return; }
+  if (!confirm(`Add ${ok} item${ok === 1 ? '' : 's'} to the "${r.layer}" layer for everyone?` + (skip ? `\n(${skip} item${skip === 1 ? '' : 's'} of the wrong kind will be left out.)` : ''))) return;
+  const { fs, db } = cloud.fb;
+  try {
+    await fs.push(fs.ref(db, 'additions'), { cid: uid + '/' + id, layer: r.layer, feats: r.feats, at: fs.serverTimestamp() });
+    await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'added' }).catch(() => {});
+    msg(`Added to ${r.layer}.`);
+    const keys = [...new Set(r.feats.map(f => addKeyOf(r.layer, f)).filter(Boolean))]; fixLayersOn(keys);
+    setStatus(`${ok} item${ok === 1 ? '' : 's'} added to ${r.layer}.`);
+  } catch (e) { msg('Could not add: ' + e.message + (/permission/i.test(e.message) ? ' (add the "additions" rules to the database rules)' : '')); }
+}
+async function addRemove(uid, id, msg) {
+  const aid = add.byCid.get(uid + '/' + id); if (!aid || !confirm('Take this contribution out of the map layer again?')) return;
+  const { fs, db } = cloud.fb;
+  try { await fs.remove(fs.ref(db, 'additions/' + aid)); await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'new' }).catch(() => {}); msg('Taken out of the map layer.'); }
+  catch (e) { msg('Could not remove: ' + e.message); }
+}
+// the owner's later edits of an accepted contribution's item go to the map layer too
+function addSync(cid, i, patch) {
+  const aid = add.byCid.get(cid); if (!aid || !cloud.fb) return;
+  const { fs, db } = cloud.fb; fs.update(fs.ref(db, `additions/${aid}/feats/${i}`), patch).catch(() => {});
+}
 // owner: every suggestion, live, in "5. Contribute to map layers" (new first; reviewed ones folded away)
 function sugListen(ok) {
   if (ok && !sug.listOff && cloud.fb) {
     const { fs, db } = cloud.fb;
     sug.listOff = fs.onValue(fs.ref(db, 'suggestions'), snap => { sug.all = snap.val() || {}; sug.err = ''; sugList(); }, e => { sug.all = {}; sug.err = e.message; sugList(); });
     fix.off = fs.onValue(fs.ref(db, 'corrections'), snap => fixSet(snap.val() || {}), () => {});
+    add.off = fs.onValue(fs.ref(db, 'additions'), snap => addSet(snap.val() || {}), () => {});
   }
-  if (!ok && sug.listOff) { sug.listOff(); sug.listOff = null; if (fix.off) fix.off(); fix.off = null; sug.all = null; sugList(); }
+  if (!ok && sug.listOff) { sug.listOff(); sug.listOff = null; if (fix.off) fix.off(); fix.off = null; if (add.off) add.off(); add.off = null; sug.all = null; sugList(); }
 }
 function sugList() {
   const el = $('sugall'); if (!el) return;
