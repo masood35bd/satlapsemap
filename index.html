@@ -158,6 +158,12 @@
   .locbtn a { color:#1e88e5; } .locbtn a.busy { animation:locpulse 1s infinite; }
   @keyframes locpulse { 50% { opacity:.35; } }
   .trkbtn a.on { background:#1e88e5; color:#fff; } .trkbtn a.on.paused { background:#fff; color:#1e88e5; box-shadow:inset 0 0 0 2px #1e88e5; }
+  /* while recording: an arrow at your position, turned to the way you are travelling, kept in the centre of the map */
+  .recarrow .ra { width:44px; height:44px; transition:transform .6s ease; filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)); }
+  .recarrow .ra svg { display:block; }
+  .recarrow.paused .ra path { fill:#8fa1b5; }
+  .recarrow.nohd .ra { animation:rapulse 1.6s ease-in-out infinite; }
+  @keyframes rapulse { 50% { opacity:.55; } }
   .meico svg { display:block; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
   #nearbox { position:absolute; top:52px; right:10px; z-index:850; width:min(250px, 62%); max-height:55%; overflow:auto; padding:6px 9px 8px; background:rgba(16,22,30,.88); color:#fff; border:1px solid var(--line); border-radius:8px; font-size:12px; line-height:1.35; box-shadow:0 2px 10px rgba(0,0,0,.4); }
   #nearbox[hidden] { display:none; }
@@ -5260,7 +5266,7 @@ function trackStart(btn) {
     const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy, sp = p.coords.speed;
     const first = !trk.seen; trk.seen = true;
     if (first) { trk.acc.addTo(trk.grp); trk.dot.addTo(trk.grp); }
-    trk.acc.setLatLng(ll).setRadius(acc); trk.dot.setLatLng(ll);
+    trk.acc.setLatLng(ll).setRadius(acc); trk.dot.setLatLng(ll).setOpacity(rec.state === 'rec' && rec.arrow ? 0 : 1);
     trk.dot.setIcon(meIcon(sp > 0.7 && p.coords.heading != null && !isNaN(p.coords.heading) ? p.coords.heading : null));
     if (acc < 100 && (!trk.last || map.distance(trk.last, ll) > 5)) { trk.line.addLatLng(ll); trk.last = ll; } // the way you came (fixes within 5 m skipped)
     nearUpdate(ll);
@@ -5374,6 +5380,39 @@ function nearUpdate(ll, force) {
 // of My placemarks & paths (every 20 s, when the page is hidden, on pause and on stop). After a pause the track goes on as a new piece.
 const rec = { state: 'idle', id: null, mark: null, seg: null, first: null, last: null, saved: 0, grp: null, live: null, btn: null, menu: null };
 const REC_COLOR = '#ff6d00';
+// compass bearing (degrees from north, clockwise) from a to b, each [lat, lon]
+function bearingOf(a, b) {
+  const r = Math.PI / 180, f1 = a[0] * r, f2 = b[0] * r, dl = (b[1] - a[1]) * r;
+  const y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+// the travel arrow: shows where you are and points the way you are going; the map keeps it in the centre
+// (drag the map to look around: it centres again 10 s later)
+function recArrow(ll, p) {
+  if (!rec.grp) return;
+  if (!rec.arrow) {
+    rec.arrow = L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: 3000, icon: L.divIcon({ className: 'recarrow nohd', iconSize: [44, 44], iconAnchor: [22, 22],
+      html: '<div class="ra"><svg width="44" height="44" viewBox="0 0 44 44"><path d="M22 3 L37 39 L22 30 L7 39 Z" fill="' + REC_COLOR + '" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>' }) }).addTo(rec.grp);
+    rec.hd = null; rec.hdAt = null; rec.rot = 0;
+  } else rec.arrow.setLatLng(ll);
+  // the heading: from the GPS when moving, else from the way travelled since the last turn of the arrow (at least 8 m)
+  let hd = null; const sp = p && p.coords.speed, gh = p && p.coords.heading;
+  if (sp > 0.7 && gh != null && !isNaN(gh)) hd = gh;
+  else if (rec.hdAt && map.distance(rec.hdAt, ll) > 8) hd = bearingOf(rec.hdAt, ll);
+  if (hd != null || !rec.hdAt) rec.hdAt = ll;
+  const el = rec.arrow.getElement();
+  if (hd != null && el) {
+    const d = ((hd - rec.rot) % 360 + 540) % 360 - 180; rec.rot += d; // turn the short way round
+    el.querySelector('.ra').style.transform = `rotate(${rec.rot}deg)`; el.classList.remove('nohd'); rec.hd = hd;
+  }
+  if (el) el.classList.toggle('paused', rec.state === 'paused');
+  if (rec.follow && !rec.centre) map.panTo(ll, { animate: true, duration: .8 });
+}
+map.on('dragstart', () => {
+  if (rec.state !== 'rec' || !rec.arrow) return;
+  rec.follow = false; clearTimeout(rec.backT);
+  rec.backT = setTimeout(() => { if (rec.state === 'rec' && rec.arrow) { rec.follow = true; map.panTo(rec.arrow.getLatLng(), { animate: true }); } }, 10000);
+});
 // the track's entry in marks (found again by id if the list was reloaded, e.g. by cloud sync)
 function recMark() {
   if (!rec.mark) return null;
@@ -5427,7 +5466,7 @@ function recWatch() {
   rec.id = navigator.geolocation.watchPosition(p => {
     if (rec.state !== 'rec') return;
     const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
-    recCentre(ll);
+    recCentre(ll); recArrow(ll, p);
     if (acc < 100) { if (!rec.lastT || Date.now() - rec.lastT >= (+$('recint').value || 20) * 1000) recTake(ll); else rec.pend = ll; }
     nearUpdate(ll);
     if (trk.id == null) setStatus(`Recording${rec.mark ? ` "${rec.mark.name}" · ${fmtLen(markLen(rec.mark))}` : ''} (about ${Math.round(acc)} m)`);
@@ -5466,8 +5505,9 @@ function recStart() {
     rec.live = L.polyline([], { color: REC_COLOR, weight: 3, interactive: false }).addTo(rec.grp);
     setStatus('Recording started: going to your location…');
     rec.centre = true; // a quick (network) fix moves the map at once; GPS fixes then build the track
-    navigator.geolocation.getCurrentPosition(p => { if (rec.state === 'rec') recCentre([p.coords.latitude, p.coords.longitude]); }, () => {}, { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 });
+    navigator.geolocation.getCurrentPosition(p => { if (rec.state === 'rec') { const ll = [p.coords.latitude, p.coords.longitude]; recCentre(ll); if (!rec.arrow) recArrow(ll, null); } }, () => {}, { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 });
   } else { rec.seg = null; setStatus('Recording resumed'); } // a new piece after the pause
+  rec.follow = true; clearTimeout(rec.backT); if (rec.arrow) { const e = rec.arrow.getElement(); if (e) e.classList.remove('paused'); map.panTo(rec.arrow.getLatLng(), { animate: true }); }
   rec.state = 'rec'; rec.runT = Date.now(); rec.last = null; rec.lastT = 0; rec.pend = null; recWatch(); wakeSync(); recUI(); nearShow(rec.state === 'rec' && !rec.mark);
 }
 function recPause() {
@@ -5475,7 +5515,8 @@ function recPause() {
   recFlush();
   if (rec.id != null) navigator.geolocation.clearWatch(rec.id); rec.id = null;
   rec.ms = recTime(); rec.runT = 0;
-  rec.state = 'paused'; rec.seg = null; rec.first = null; recSave(); wakeSync(); recUI();
+  rec.state = 'paused'; rec.seg = null; rec.first = null; recSave(); wakeSync(); recUI(); clearTimeout(rec.backT);
+  if (rec.arrow && rec.arrow.getElement()) rec.arrow.getElement().classList.add('paused');
   setStatus(rec.mark ? `Recording paused · "${rec.mark.name}" ${fmtLen(markLen(rec.mark))} so far` : 'Recording paused');
 }
 function recEnd(report, keep = true) { // keep false: "Do not save", the track (and a My tracks folder made for it) is removed
@@ -5492,7 +5533,7 @@ function recEnd(report, keep = true) { // keep false: "Do not save", the track (
   rec.newFolder = null;
   const took = recTime(); rec.ms = 0; rec.runT = 0;
   rec.state = 'idle'; rec.mark = null; rec.seg = null; rec.first = null;
-  if (rec.grp) rec.grp.remove(); rec.grp = rec.live = null;
+  if (rec.grp) rec.grp.remove(); rec.grp = rec.live = rec.arrow = null; clearTimeout(rec.backT);
   wakeSync(); recUI(); nearShow();
   if (!keep) setStatus('Recording stopped. The track was not saved.');
   else if (report) setStatus(m ? `Recording stopped. Track "${m.name}" (${fmtLen(markLen(m))} in ${Math.round(took / 60000)} min) saved in My tracks.` : 'Recording stopped (no track: too few points).');
