@@ -1128,7 +1128,7 @@ map.on('popupopen', e => {
       const vals = om.map(val);
       om[0].children[0].textContent = om.map(lab).map(l => l === 'Division' ? 'Div' : l).join(', ');
       om[0].children[1].className = vals.some(Boolean) ? '' : 'nd';
-      om[0].children[1].innerHTML = vals.some(Boolean) ? vals.map(v => v ? esc(v) : '<span class="nd">—</span>').join(' > ') : '—';
+      om[0].children[1].innerHTML = vals.some(Boolean) ? vals.map(v => v ? esc(v) : '<span class="nd">—</span>').join(', ') : '—';
       om.slice(1).forEach(tr => tr.remove());
       const design = rows.find(tr => /^Design\/Drawing No/.test(lab(tr)));
       if (design) design.after(om[0]);
