@@ -1007,7 +1007,8 @@ function nameChoices(k, par) {
     const inIt = r => p.circle && om.some(x => n(x[1]) === n(p.circle)) ? n(r[1]) === n(p.circle) : n(r[2]) === n(p.zone);
     list = list.filter(d => om.some(r => n(r[0]) === n(d) && inIt(r)));
   }
-  if (k === 'upazila' && p.district) list = list.filter(u => n(u[1]) === n(p.district));
+  const sk = s => n(s).replace(/[aeiouy]/g, ''); // district spellings differ in vowels (Kishoreganj / Kishorgonj)
+  if (k === 'upazila' && p.district) list = list.filter(u => sk(u[1]) === sk(p.district));
   return list.length ? list : L[k] || [];
 }
 function nameOptions(k, sel, par) { // <option>s of list k (narrowed by par) with sel selected, then "Other"
