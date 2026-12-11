@@ -1047,7 +1047,7 @@ function addSuggest(p) {
   const link = (text, fn) => { const a = Object.assign(document.createElement('button'), { type: 'button', textContent: text }); a.onclick = e => { e.preventDefault(); setTimeout(fn); }; return a; }; // after the click: Leaflet must still find the link inside the pop-up, or it closes it
   if (!cloud.user) { // signed out: offer sign-in
     if (!FIREBASE_CONFIG) return;
-    box.append(link('To suggest correction sign in', () => $('signbtn').click()));
+    box.append(link('Sign in to suggest correction', () => $('signbtn').click()));
     (pc.querySelector('.pline') || pc).appendChild(box); relayout(); return;
   }
   box.append(link('Correction', () => {
