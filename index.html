@@ -1048,7 +1048,7 @@ function addSuggest(p) {
   if (!cloud.user) { // signed out: offer sign-in
     if (!FIREBASE_CONFIG) return;
     box.append(link('Sign in to suggest correction', () => $('signbtn').click()));
-    { const pl = pc.querySelector('.pline'); pl ? pl.prepend(box) : pc.appendChild(box); } relayout(); return;
+    { const pl = pc.querySelector('.pline'); (pl || pc).appendChild(box); } relayout(); return;
   }
   box.append(link('Correction', () => {
     const opts = rows.map(([k, v], i) => `<option value="${i}">${esc(k)}</option>`).join('') + '<option value="new">Other / missing item</option>';
@@ -1093,7 +1093,7 @@ function addSuggest(p) {
       relayout();
     };
   }));
-  { const pl = pc.querySelector('.pline'); pl ? pl.prepend(box) : pc.appendChild(box); } relayout(); // left of "More" when there is one
+  { const pl = pc.querySelector('.pline'); (pl || pc).appendChild(box); } relayout(); // right of "More" when there is one
 }
 map.on('popupopen', e => addSuggest(e.popup));
 // District, Upazila, Union and Village share one row in pop-ups ("—" where one is missing); after addSuggest, which reads the separate rows
@@ -1143,7 +1143,7 @@ map.on('popupopen', e => {
     a.onclick = ev => { ev.preventDefault(); const hide = !tbl.classList.toggle('hideblank'); a.textContent = hide ? 'Less' : 'More'; relayout(); };
     box.appendChild(a); tbl.after(box);
     const sg = pc.querySelector('.sugg'); // the suggestion link joins it on the same line
-    if (sg) { const line = Object.assign(document.createElement('div'), { className: 'pline' }); box.before(line); line.append(sg, box); } // Correction, then More
+    if (sg) { const line = Object.assign(document.createElement('div'), { className: 'pline' }); box.before(line); line.append(box, sg); } // More, then Correction
   }
   relayout();
 });
