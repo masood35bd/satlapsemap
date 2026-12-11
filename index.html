@@ -996,12 +996,43 @@ const nameListFor = f => { f = String(f || '').toLowerCase();
     /zone/.test(f) ? 'zone' : /sub/.test(f) ? '' : /division|^div$/.test(f) ? 'division' : ''; };
 const nameInList = (k, v) => { const L = window.SUGGEST_LISTS; if (!L || !k || !v) return false;
   return (k === 'division' ? L.division.concat(L.admdiv) : L[k]).some(x => (Array.isArray(x) ? x[0] : x) === v); };
-function nameOptions(k, sel) { // <option>s of list k with sel selected, then "Other"
-  const L = window.SUGGEST_LISTS, o = v => { const val = Array.isArray(v) ? v[0] : v;
+// the level above narrows a list: a zone gives its circles (and divisions), a circle its divisions, a district its upazilas.
+// par: { zone, circle, district } as picked or known; a list that would come out empty is shown whole.
+const nmNorm = s => String(s || '').toLowerCase().replace(/gonj/g, 'ganj').replace(/[^a-z0-9]/g, '');
+const nmVal = x => Array.isArray(x) ? x[0] : x;
+function nameChoices(k, par) {
+  const L = window.SUGGEST_LISTS, om = L.om || [], p = par || {}, n = nmNorm; let list = L[k] || [];
+  if (k === 'circle' && p.zone) list = list.filter(c => om.some(r => n(r[1]) === n(c) && n(r[2]) === n(p.zone)));
+  if (k === 'division' && (p.circle || p.zone)) {
+    const inIt = r => p.circle && om.some(x => n(x[1]) === n(p.circle)) ? n(r[1]) === n(p.circle) : n(r[2]) === n(p.zone);
+    list = list.filter(d => om.some(r => n(r[0]) === n(d) && inIt(r)));
+  }
+  if (k === 'upazila' && p.district) list = list.filter(u => n(u[1]) === n(p.district));
+  return list.length ? list : L[k] || [];
+}
+function nameOptions(k, sel, par) { // <option>s of list k (narrowed by par) with sel selected, then "Other"
+  const L = window.SUGGEST_LISTS, o = v => { const val = nmVal(v);
     return `<option value="${esc(val)}"${val === sel ? ' selected' : ''}>${esc(Array.isArray(v) ? v[0] + ' — ' + v[1] : v)}</option>`; };
-  return '<option value="">— choose —</option>' + (k === 'division'
-    ? `<optgroup label="BWDB O&M divisions">${L.division.map(o).join('')}</optgroup><optgroup label="Administrative divisions">${L.admdiv.map(o).join('')}</optgroup>`
-    : L[k].map(o).join('')) + `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type the name)</option>`;
+  let list = nameChoices(k, par); const all = L[k] || [], narrowed = list.length < all.length;
+  if (sel && sel !== NAME_OTHER && !list.some(x => nmVal(x) === sel)) { const x = all.find(v => nmVal(v) === sel); if (x) list = [x].concat(list); } // keep the current value
+  return '<option value="">— choose —</option>' + (k === 'division' && !narrowed
+    ? `<optgroup label="BWDB O&M divisions">${list.map(o).join('')}</optgroup><optgroup label="Administrative divisions">${L.admdiv.map(o).join('')}</optgroup>`
+    : list.map(o).join('')) + `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type the name)</option>`;
+}
+// in a form: the drop-downs (select[data-lk], each followed by its text box) below a changed zone / circle / district are narrowed;
+// a value that no longer fits is cleared (onClear(select) lets the form forget it)
+const NAME_KIDS = { zone: ['circle', 'division'], circle: ['division'], district: ['upazila'] };
+const namePick = s => s.value === NAME_OTHER ? (s.nextElementSibling && s.nextElementSibling.value || '') : s.value;
+function nameParents(box) { const p = {}; box.querySelectorAll('select[data-lk]').forEach(s => { const k = s.dataset.lk; if (/^(zone|circle|district)$/.test(k) && !p[k]) p[k] = namePick(s); }); return p; }
+function nameCascade(box, changed, onClear) {
+  for (const kid of NAME_KIDS[changed.dataset.lk] || []) {
+    const par = nameParents(box); // again for each level: a cleared circle no longer narrows the divisions
+    box.querySelectorAll(`select[data-lk="${kid}"]`).forEach(s => {
+      const cur = s.value, keep = !cur || cur === NAME_OTHER || nameChoices(kid, par).some(x => nmVal(x) === cur);
+      s.innerHTML = nameOptions(kid, keep ? cur : '', par);
+      if (!keep) { const inp = s.nextElementSibling; if (inp && inp.tagName === 'INPUT') { inp.value = ''; inp.hidden = true; } if (onClear) onClear(s); }
+    });
+  }
 }
 let namesLoading = null;
 const loadNameLists = () => window.SUGGEST_LISTS ? Promise.resolve() : namesLoading || (namesLoading = loadScript('suggest-lists.js').catch(() => { namesLoading = null; }));
@@ -1034,7 +1065,10 @@ function addSuggest(p) {
     const fillOpts = () => {
       const nw = q('.sf').value === 'new', k = window.SUGGEST_LISTS && nameListFor(nw ? q('.sname').value : rows[q('.sf').value][0]);
       q('.soptl').hidden = !k;
-      if (k) q('.sopt').innerHTML = nameOptions(k, '');
+      if (k) { // the item's own zone / circle / district narrow the names offered
+        const par = {}; for (const [lab, v] of rows) { const pk = nameListFor(lab); if (/^(zone|circle|district)$/.test(pk) && v && !par[pk]) par[pk] = v; }
+        q('.sopt').innerHTML = nameOptions(k, '', par);
+      }
     };
     q('.sopt').onchange = () => { // a listed name fills the value; Other empties it for typing
       const v = q('.sopt').value;
@@ -1083,19 +1117,19 @@ map.on('popupopen', e => {
 });
 // layer pop-ups: Division, Circle and Zone share one row, placed under Design/Drawing No.; items with no data are hidden
 // behind "Show more" ("Show less" hides them again)
-const OM_ROWS = ['Division', 'Circle', 'Zone'];
+const OM_ROWS = ['Zone', 'Circle', 'Division']; // shown in this order, as one row "Zone > Circle > Division"
 map.on('popupopen', e => {
   const p = e.popup, pc = p.getElement() && p.getElement().querySelector('.leaflet-popup-content'); if (!pc) return;
   const relayout = () => { try { p._updateLayout(); p._updatePosition(); p._adjustPan(); } catch (err) {} };
   const lab = tr => tr.children.length === 2 ? tr.children[0].textContent.trim() : '';
   for (const tbl of pc.querySelectorAll('table.bwpop')) {
-    const rows = [...tbl.querySelectorAll('tr')], om = rows.filter(tr => OM_ROWS.includes(lab(tr)));
+    const rows = [...tbl.querySelectorAll('tr')], om = rows.filter(tr => OM_ROWS.includes(lab(tr))).sort((x, y) => OM_ROWS.indexOf(lab(x)) - OM_ROWS.indexOf(lab(y)));
     if (om.length >= 2) {
       const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
       const vals = om.map(val);
-      om[0].children[0].textContent = om.map(lab).join(', ');
+      om[0].children[0].textContent = om.map(lab).join(' > ');
       om[0].children[1].className = vals.some(Boolean) ? '' : 'nd';
-      om[0].children[1].innerHTML = vals.some(Boolean) ? vals.map(v => v ? esc(v) : '<span class="nd">—</span>').join(', ') : '—';
+      om[0].children[1].innerHTML = vals.some(Boolean) ? vals.map(v => v ? esc(v) : '<span class="nd">—</span>').join(' > ') : '—';
       om.slice(1).forEach(tr => tr.remove());
       const design = rows.find(tr => /^Design\/Drawing No/.test(lab(tr)));
       if (design) design.after(om[0]);
@@ -1188,30 +1222,30 @@ const CON_LAYERS = ['BWDB structures', 'BWDB river training works', 'BWDB WL sta
 // the items asked for in "5. Contribute to map layers" (notes as hover tips) and the order of the review pop-up.
 const LAYER_ATTRS = {
   'BWDB structures': [['Type', 'Turnout / Drainage sluice / Syphon / Irrigation inlet / Drainage regulator / Check structure / Flushing sluice / Drainage outlet …'],
-    ['Project/Scheme', 'e.g. CEP Polder 40/1'], ['Construction year'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'],
+    ['Project/Scheme', 'e.g. CEP Polder 40/1'], ['Construction year'], ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'],
     ['District'], ['Upazila'], ['Union'], ['Village'], ['Name of River/Khal', 'Not in the current data yet'], ['No of vent', 'Only for types with vents'],
     ['Height of vent', 'm; box vents only'], ['Width of vent', 'm; box vents only'], ['Diameter of vent', 'm; pipe vents only'], ['Gate Type', 'Only for gated types'],
     ['Invert level', 'm'], ['Design/Drawing No.', 'Not in the current data yet']],
   'BWDB river training works': [['Type', 'Revetment / bank protection, town protection, hard point, spur, groyne, crossbar, closure dam'],
-    ['Project/Scheme', 'Project name and number'], ['Construction year', 'Year the work was completed'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'],
-    ['Zone', 'BWDB zone'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'], ['Bank', 'Left / Right'],
+    ['Project/Scheme', 'Project name and number'], ['Construction year', 'Year the work was completed'], ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'],
+    ['Division', 'BWDB O&M division'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'], ['Bank', 'Left / Right'],
     ['Length (chainage)', 'Length with its chainage, e.g. 5,320 m (Ch. 1.65 – 6.97 km)'], ['Avg dumping vol (m³/m)', 'Average volume of blocks or bags dumped per metre of bank'],
     ['Block / bag size', 'e.g. 40×40×40 cm CC block, 250 kg geo-bag'], ['Design/Drawing No.']],
   'Embankment': [['Type', 'Embankment / dyke / flood embankment / coastal embankment / BRE / submersible embankment'], ['Project/Scheme', 'Project name and number'],
-    ['Construction year', 'Year the work was completed'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'], ['Upazila'],
+    ['Construction year', 'Year the work was completed'], ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'], ['District'], ['Upazila'],
     ['Status', 'Existing / New / Proposed / Under construction'], ['Polder/Haor', 'Polder/Haor name'], ['Length (chainage)', 'Length with its chainage, e.g. 12.5 km (Ch. 0.00 – 12.50 km)'],
     ['Crest level (m PWD)', 'Design crest level'], ['Crest width (m)'], ['Side slope (R/S, C/S)', 'Riverside and countryside slopes, e.g. 1:3 / 1:2'], ['Design/Drawing No.']],
   'Dredging & re-excavation': [['Type', 'Dredging/Re-excavation'], ['Project/Scheme', 'Project name and number'], ['Construction year', 'Year the work was completed'],
-    ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'],
+    ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'],
     ['Name of River/Khal'], ['Length (chainage)', 'Length with its chainage, e.g. 8.2 km (Ch. 3.00 – 11.20 km)'], ['Bed width (m)', 'Design bottom width'],
     ['Bed level (m PWD)', 'Design bed level after dredging'], ['Design/Drawing No.']],
   'Irrigation canals & khals': [['Type', 'Main / Secondary / Tertiary / Field canal / Khal / Channel'], ['Project/Scheme', 'Project name and number'],
-    ['Construction year', 'Year the work was completed'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'], ['Upazila'],
+    ['Construction year', 'Year the work was completed'], ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'], ['District'], ['Upazila'],
     ['Status', 'Existing / New / Proposed / Under construction'], ['Name of Canal/Khal'], ['Polder/Haor/Scheme area', 'Name of the polder, haor or irrigation project area it serves'],
     ['Length (chainage)', 'Length with its chainage, e.g. 4.6 km (Ch. 0.00 – 4.60 km)'], ['Bed width (m)', 'Design bottom width'], ['Bed level (m PWD)', 'Design bed level'],
     ['Command area (ha)', 'Area irrigated or drained'], ['Design/Drawing No.']],
   'Canal structures': [['Type', 'Bridge / Culvert / Regulator / Syphon / Aqueduct / Boat pass / Escape / Sluice / Inlet / Outlet / Pump house'],
-    ['Project/Scheme', 'Project name and number'], ['Construction year'], ['Division', 'BWDB O&M division'], ['Circle', 'BWDB O&M circle'], ['Zone', 'BWDB zone'], ['District'],
+    ['Project/Scheme', 'Project name and number'], ['Construction year'], ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'], ['District'],
     ['Upazila'], ['Union'], ['Village'], ['Name of Canal/Khal', 'Canal or khal it stands on'], ['Status', 'Existing / New / Proposed'], ['No of vent'], ['Height of vent'],
     ['Width of vent'], ['Diameter of vent', 'For pipe culverts and pipe inlets'], ['Span / length (m)', 'For bridges and aqueducts'],
     ['Gate Type', 'Vertical lift / flap / fall board / none'], ['Invert level', 'm PWD'], ['Design/Drawing No.']]
@@ -1357,6 +1391,8 @@ function conItemsList() {
   for (const it of items) { let g = groups.find(x => x[0] === it.group); if (!g) groups.push(g = [it.group, []]); g[1].push(it); }
   const attrBoxes = it => {
     const layer = conItemLayer(it.id), lname = conItemLayerName(it.id), fields = CON_FIELDS[lname] || CON_DEFAULT_FIELDS;
+    const curOf = k => { const own = (con.attrs[it.id] || {})[k]; return own != null ? own : conFileValue(it.f, lname, k) || ''; };
+    const par = {}; for (const k of fields) { const pk = nameListFor(k); if (/^(zone|circle|district)$/.test(pk) && !par[pk]) par[pk] = curOf(k); } // narrows circle / division / upazila
     return '<div class="cattr"><label class="creq">Add to layer</label><div class="cpick"><select data-al="' + esc(it.id) + '">' + layerOpts(layer) + '</select>' +
       `<input data-nl="${esc(it.id)}" placeholder="Name of the new layer" maxlength="80" value="${esc(con.newl[it.id] || '')}"${layer === 'new' ? '' : ' hidden'}></div>` +
       fields.map(k => {
@@ -1366,7 +1402,7 @@ function conItemsList() {
         const inp = hide => `<input data-a="${esc(it.id)}" data-k="${esc(k)}" value="${esc(cur)}" maxlength="300"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
         const note = (CON_NOTES[lname] || {})[k];
         return `<label${k === 'Type' ? ' class="creq"' : ''}>${esc(k)}${note ? ` <span class="info" data-tip="${esc(note)}">ⓘ</span>` : ''}</label>` +
-          (ch || lk ? `<div class="cpick"><select data-as="${esc(it.id)}" data-k="${esc(k)}">${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
+          (ch || lk ? `<div class="cpick"><select data-as="${esc(it.id)}" data-k="${esc(k)}"${lk ? ` data-lk="${lk}"` : ''}>${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel, par)}</select>` + inp(!cur || listed) + '</div>' : inp(false));
       }).join('') + '</div>';
   };
   box.innerHTML = `<div class="cbulk">Layer for ticked items <select id="condef">${layerOpts(con.defLayer || CON_LAYERS[0])}</select><button type="button" class="sec" id="condefgo">Apply</button></div>` +
@@ -1385,6 +1421,7 @@ function conItemsList() {
     const inp = sel.nextElementSibling, a = con.attrs[sel.dataset.as] = con.attrs[sel.dataset.as] || {};
     if (sel.value === NAME_OTHER) { inp.hidden = false; inp.value = ''; a[sel.dataset.k] = ''; inp.focus(); }
     else { inp.hidden = true; inp.value = sel.value; a[sel.dataset.k] = sel.value; }
+    if (sel.dataset.lk) nameCascade(sel.closest('.cattr'), sel, s => { a[s.dataset.k] = ''; }); // a new zone / circle / district narrows the lists below it
   });
   if (!window.SUGGEST_LISTS && con.sel.size) loadNameLists().then(() => { if (window.SUGGEST_LISTS) conItemsList(); }); // then show the drop-downs
   void byId;
@@ -1687,13 +1724,14 @@ function conEditForm(d, uid, id, r, i) {
   }
   for (const [k, v] of conOrder(layer, Object.entries(a))) if (!used.has(k)) rows.push([conKey(k), v]); // anything else it was sent with
   const box = d.querySelector('.cfeat');
+  const par = {}; for (const [k, v] of rows) { const pk = nameListFor(k); if (/^(zone|circle|district)$/.test(pk) && v && !par[pk]) par[pk] = v; } // narrows circle / division / upazila
   box.innerHTML = '<div class="cedit"><label>Name</label><input class="cen" maxlength="200" value="' + esc(f.n || '') + '">' +
     '<label>Description</label><textarea class="cnote" rows="3" maxlength="1000" title="Description and source of the whole contribution (all its items)">' + esc(r.note || '') + '</textarea>' +
     rows.map(([k, v]) => {
       const ch = (CON_CHOICES[layer] || {})[k], lk = !ch && window.SUGGEST_LISTS && nameListFor(k), cur = v || '';
       const listed = ch ? ch.includes(cur) : nameInList(lk, cur), sel = listed ? cur : cur ? NAME_OTHER : '';
       const inp = hide => `<input data-k="${esc(k)}" maxlength="1000" value="${esc(cur)}"${hide ? ' hidden' : ''}${ch || lk ? ' placeholder="Type it"' : ''}>`;
-      return `<label>${esc(k)}</label>` + (ch || lk ? `<div class="cpick"><select data-es>${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel)}</select>${inp(!cur || listed)}</div>` : inp(false));
+      return `<label>${esc(k)}</label>` + (ch || lk ? `<div class="cpick"><select data-es${lk ? ` data-lk="${lk}"` : ''}>${ch ? choiceOptions(ch, sel) : nameOptions(lk, sel, par)}</select>${inp(!cur || listed)}</div>` : inp(false));
     }).join('') + '</div>' +
     '<div class="sbtns"><button type="button" class="ces">Save</button><button type="button" class="sec cec">Cancel</button></div>';
   d.querySelector('.cne').hidden = true;
@@ -1701,6 +1739,7 @@ function conEditForm(d, uid, id, r, i) {
   box.querySelectorAll('select[data-es]').forEach(sel => sel.onchange = () => { // a listed value fills the box; Other opens it for typing
     const inp = sel.nextElementSibling;
     if (sel.value === NAME_OTHER) { inp.hidden = false; inp.value = ''; inp.focus(); } else { inp.hidden = true; inp.value = sel.value; }
+    if (sel.dataset.lk) nameCascade(box, sel); // a new zone / circle / district narrows the lists below it
   });
   if (!window.SUGGEST_LISTS) loadNameLists().then(() => { if (window.SUGGEST_LISTS && box.isConnected && box.querySelector('.cedit')) conEditForm(d, uid, id, r, i); }); // then with the name lists
   box.querySelector('.cec').onclick = () => setTimeout(() => { box.innerHTML = '<table>' + conAttrRows(layer, a) + '</table>'; d.querySelector('.cne').hidden = false; });
@@ -2527,8 +2566,8 @@ function bwdbPopup(r) {
   const t = r[3] || '', vented = !BWDB_NOVENT.test(t) || r[16], hasBox = r[17] || r[18], hasPipe = r[19];
   const pipe = hasPipe || (!hasBox && BWDB_PIPE.test(t)), box = hasBox || (!hasPipe && !BWDB_PIPE.test(t));
   // [label, value, applies to this type]; the KMZ files have no river/khal name or design/drawing number yet
-  const rows = [['Type', t, 1], ['Project/Scheme', r[4], 1], ['Construction year', r[5], 1], ['Division', r[7], 1], ['Circle', r[12], 1],
-    ['Zone', r[13], 1], ['District', r[8], 1], ['Upazila', r[9], 1], ['Union', r[14], 1], ['Village', r[15], 1], ['Name of River/Khal', '', 1],
+  const rows = [['Type', t, 1], ['Project/Scheme', r[4], 1], ['Construction year', r[5], 1], ['Zone', r[13], 1], ['Circle', r[12], 1],
+    ['Division', r[7], 1], ['District', r[8], 1], ['Upazila', r[9], 1], ['Union', r[14], 1], ['Village', r[15], 1], ['Name of River/Khal', '', 1],
     ['No of vent', r[16], vented], ['Height of vent', m(r[17]), vented && box], ['Width of vent', m(r[18]), vented && box],
     ['Diameter of vent', m(r[19]), vented && pipe], ['Gate Type', r[20], vented && BWDB_GATED.test(t) && !/^LLP/i.test(t)],
     ['Invert level', m(r[21]), vented], ['Design/Drawing No.', '', 1]]
