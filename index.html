@@ -995,7 +995,7 @@ const nameListFor = f => { f = String(f || '').toLowerCase();
   return /upazila|upz|thana/.test(f) ? 'upazila' : /district|\bdist\b/.test(f) ? 'district' : /circle|\bcirc\b/.test(f) ? 'circle' :
     /zone/.test(f) ? 'zone' : /sub/.test(f) ? '' : /division|^div$/.test(f) ? 'division' : ''; };
 const nameInList = (k, v) => { const L = window.SUGGEST_LISTS; if (!L || !k || !v) return false;
-  return (k === 'division' ? L.division.concat(L.admdiv) : L[k]).some(x => (Array.isArray(x) ? x[0] : x) === v); };
+  return (L[k] || []).some(x => (Array.isArray(x) ? x[0] : x) === v); };
 // the level above narrows a list: a zone gives its circles (and divisions), a circle its divisions, a district its upazilas.
 // par: { zone, circle, district } as picked or known; a list that would come out empty is shown whole.
 const nmNorm = s => String(s || '').toLowerCase().replace(/gonj/g, 'ganj').replace(/[^a-z0-9]/g, '');
@@ -1014,11 +1014,9 @@ function nameChoices(k, par) {
 function nameOptions(k, sel, par) { // <option>s of list k (narrowed by par) with sel selected, then "Other"
   const L = window.SUGGEST_LISTS, o = v => { const val = nmVal(v);
     return `<option value="${esc(val)}"${val === sel ? ' selected' : ''}>${esc(Array.isArray(v) ? v[0] + ' — ' + v[1] : v)}</option>`; };
-  let list = nameChoices(k, par); const all = L[k] || [], narrowed = list.length < all.length;
+  let list = nameChoices(k, par); const all = L[k] || [];
   if (sel && sel !== NAME_OTHER && !list.some(x => nmVal(x) === sel)) { const x = all.find(v => nmVal(v) === sel); if (x) list = [x].concat(list); } // keep the current value
-  return '<option value="">— choose —</option>' + (k === 'division' && !narrowed
-    ? `<optgroup label="BWDB O&M divisions">${list.map(o).join('')}</optgroup><optgroup label="Administrative divisions">${L.admdiv.map(o).join('')}</optgroup>`
-    : list.map(o).join('')) + `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type the name)</option>`;
+  return '<option value="">— choose —</option>' + list.map(o).join('') + `<option value="${NAME_OTHER}"${sel === NAME_OTHER ? ' selected' : ''}>Other (type the name)</option>`;
 }
 // in a form: the drop-downs (select[data-lk], each followed by its text box) below a changed zone / circle / district are narrowed;
 // a value that no longer fits is cleared (onClear(select) lets the form forget it)
@@ -1118,7 +1116,7 @@ map.on('popupopen', e => {
 });
 // layer pop-ups: Division, Circle and Zone share one row, placed under Design/Drawing No.; items with no data are hidden
 // behind "Show more" ("Show less" hides them again)
-const OM_ROWS = ['Zone', 'Circle', 'Division']; // shown in this order, as one row "Zone > Circle > Division"
+const OM_ROWS = ['Zone', 'Circle', 'Division']; // shown in this order, as one row "Zone, Circle, Div"
 map.on('popupopen', e => {
   const p = e.popup, pc = p.getElement() && p.getElement().querySelector('.leaflet-popup-content'); if (!pc) return;
   const relayout = () => { try { p._updateLayout(); p._updatePosition(); p._adjustPan(); } catch (err) {} };
@@ -1128,7 +1126,7 @@ map.on('popupopen', e => {
     if (om.length >= 2) {
       const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
       const vals = om.map(val);
-      om[0].children[0].textContent = om.map(lab).join(' > ');
+      om[0].children[0].textContent = om.map(lab).map(l => l === 'Division' ? 'Div' : l).join(', ');
       om[0].children[1].className = vals.some(Boolean) ? '' : 'nd';
       om[0].children[1].innerHTML = vals.some(Boolean) ? vals.map(v => v ? esc(v) : '<span class="nd">—</span>').join(' > ') : '—';
       om.slice(1).forEach(tr => tr.remove());
