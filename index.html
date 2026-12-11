@@ -302,8 +302,8 @@
   .pline { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin-top:6px; border-top:1px solid #ddd; padding-top:5px; }
   .pline .pmore, .pline .sugg { margin:0; border:0; padding:0; min-width:0; } .pline .sugg { flex:1 1 auto; text-align:right; }
   .pline .sugg:has(select) { flex-basis:100%; text-align:left; } /* the open form takes the whole width */
-  .pline button { width:auto; margin:0; padding:4px 12px; font-size:12px; } /* Show more and Suggest: small buttons like Send */
-  .bwpop.hideblank tr.blankrow { display:none; } .pmore { font-size:12px; margin-top:3px; } /* items with no data, behind "Show more" */
+  .pline button { width:auto; margin:0; padding:4px 12px; font-size:12px; } /* More and Correction: small buttons like Send */
+  .bwpop.hideblank tr.blankrow { display:none; } .pmore { font-size:12px; margin-top:3px; } /* items with no data, behind "More" */
   .bwpop td { padding:1px 6px 1px 0; vertical-align:top; font-size:12px; } .bwpop td:first-child { color:#666; white-space:nowrap; } .bwpop td.nd { color:#aaa; } .bwpop span.nd, .cfeat span.nd { color:#aaa; } /* a missing part of the District / Upazila / … row */
   details.panel { margin-top:10px; }
   details.panel > .pbody { padding-bottom:10px; box-sizing:border-box; } /* the gap under the content slides with it */
@@ -1047,10 +1047,10 @@ function addSuggest(p) {
   const link = (text, fn) => { const a = Object.assign(document.createElement('button'), { type: 'button', textContent: text }); a.onclick = e => { e.preventDefault(); setTimeout(fn); }; return a; }; // after the click: Leaflet must still find the link inside the pop-up, or it closes it
   if (!cloud.user) { // signed out: offer sign-in
     if (!FIREBASE_CONFIG) return;
-    box.append(link('Sign in to suggest a correction', () => $('signbtn').click()));
+    box.append(link('To suggest correction sign in', () => $('signbtn').click()));
     (pc.querySelector('.pline') || pc).appendChild(box); relayout(); return;
   }
-  box.append(link('Suggest a correction', () => {
+  box.append(link('Correction', () => {
     const opts = rows.map(([k, v], i) => `<option value="${i}">${esc(k)}</option>`).join('') + '<option value="new">Other / missing item</option>';
     box.innerHTML = `<div class="sugghd">Suggest a correction</div>` +
       `<label>Item <select class="sf">${opts}</select></label>` +
@@ -1097,8 +1097,9 @@ function addSuggest(p) {
 }
 map.on('popupopen', e => addSuggest(e.popup));
 // District, Upazila, Union and Village share one row in pop-ups ("—" where one is missing); after addSuggest, which reads the separate rows
-const ADMIN_ROWS = [['District', 'Upazila'], ['Union', 'Village'], ['Height of vent', 'Width of vent']]; // each pair on one row
-const PAIR_NAME = { 'Height of vent': 'Vent height, width' }; // a shorter name for a pair's row (else the names joined)
+const ADMIN_ROWS = [['District', 'Upazila'], ['Union', 'Village'], ['No of vent', 'Height of vent', 'Width of vent']]; // each group on one row
+const PAIR_NAME = { 'No of vent': 'Vent, Size (H, W)' }; // a shorter name for a full group's row (else the names joined)
+const PAIR_FMT = { 'No of vent': v => `${v[0]}, (${v[1]}, ${v[2]})` }; // a full group's value, from its parts (HTML); else the parts joined with commas
 map.on('popupopen', e => {
   const pc = e.popup.getElement() && e.popup.getElement().querySelector('.leaflet-popup-content'); if (!pc) return;
   let changed = false;
@@ -1108,7 +1109,8 @@ map.on('popupopen', e => {
       if (trs.length < 2) continue;
       const val = tr => tr.children[1].classList.contains('nd') ? '' : tr.children[1].textContent.trim();
       trs[0].children[0].textContent = trs.length === pair.length && PAIR_NAME[pair[0]] || trs.map(tr => tr.children[0].textContent.trim()).join(', ');
-      trs[0].children[1].className = ''; trs[0].children[1].innerHTML = trs.map(tr => val(tr) ? esc(val(tr)) : '<span class="nd">—</span>').join(', ');
+      const parts = trs.map(tr => val(tr) ? esc(val(tr)) : '<span class="nd">—</span>'), fmt = trs.length === pair.length && PAIR_FMT[pair[0]];
+      trs[0].children[1].className = ''; trs[0].children[1].innerHTML = fmt ? fmt(parts) : parts.join(', ');
       trs.slice(1).forEach(tr => tr.remove()); changed = true;
     }
   }
@@ -1134,11 +1136,11 @@ map.on('popupopen', e => {
       if (design) design.after(om[0]);
     }
     // a row with no data: its value is "—" (or only "—" parts, as in "District / Upazila: — / —")
-    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.children[1].classList.contains('nd') || /^[\s—,]+$/.test(tr.children[1].textContent)));
+    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.children[1].classList.contains('nd') || /^[\s—,()]+$/.test(tr.children[1].textContent)));
     if (!blank.length || pc.querySelector('.pmore')) continue;
     blank.forEach(tr => tr.classList.add('blankrow')); tbl.classList.add('hideblank');
-    const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Show more' });
-    a.onclick = ev => { ev.preventDefault(); const hide = !tbl.classList.toggle('hideblank'); a.textContent = hide ? 'Show less' : 'Show more'; relayout(); };
+    const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('button'), { type: 'button', textContent: 'More' });
+    a.onclick = ev => { ev.preventDefault(); const hide = !tbl.classList.toggle('hideblank'); a.textContent = hide ? 'Less' : 'More'; relayout(); };
     box.appendChild(a); tbl.after(box);
     const sg = pc.querySelector('.sugg'); // the suggestion link joins it on the same line
     if (sg) { const line = Object.assign(document.createElement('div'), { className: 'pline' }); box.before(line); line.append(box, sg); }
