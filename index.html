@@ -1153,7 +1153,7 @@ map.on('popupopen', e => {
       if (design) design.after(om[0]);
     }
     // a row with no data: its value is "—" (or only "—" parts, as in "District / Upazila: — / —")
-    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.children[1].classList.contains('nd') || /^[\s—,()]+$/.test(tr.children[1].textContent)));
+    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.classList.contains('morerow') || tr.children[1].classList.contains('nd') || /^[\s—,()]+$/.test(tr.children[1].textContent)));
     if (!blank.length || pc.querySelector('.pmore')) continue;
     blank.forEach(tr => tr.classList.add('blankrow')); tbl.classList.add('hideblank');
     const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('button'), { type: 'button', textContent: 'More' });
@@ -3682,6 +3682,12 @@ function fixHtml(html, k, it) {
     const src = rowOf('Source'), tr = src || tbl.insertRow(foot ? foot.rowIndex : -1);
     if (!src) { tr.insertCell(); tr.insertCell(); }
     tr.cells[0].textContent = 'Added by'; tr.cells[1].className = ''; tr.cells[1].textContent = it._by || 'a contributor';
+    // the contribution's Description, above "Added by"; hidden behind "More" (class morerow), like the rows with no data
+    const dsc = rowOf('Description');
+    if (it._note && !(dsc && !dsc.cells[1].classList.contains('nd') && dsc.cells[1].textContent.trim())) {
+      const d = dsc || tbl.insertRow(tr.rowIndex); if (!dsc) { d.insertCell().textContent = 'Description'; d.insertCell(); }
+      d.className = 'morerow'; d.cells[1].className = ''; d.cells[1].textContent = it._note;
+    }
   }
   for (const [field, value] of Object.entries(f || {})) {
     if (field === 'Name') continue; // names are changed in the data itself
@@ -3847,22 +3853,26 @@ function addSet(list) {
   for (const [aid, x] of Object.entries(add.list)) {
     if (!x || !Array.isArray(x.feats)) continue;
     if (x.cid) add.byCid.set(x.cid, aid);
-    x.feats.forEach((f, i) => { const r = f && addItem(x.layer, f, aid, i); if (r) { r[1]._by = x.by || ''; (add.items.get(r[0]) || add.items.set(r[0], []).get(r[0])).push(r[1]); } });
+    x.feats.forEach((f, i) => { const r = f && addItem(x.layer, f, aid, i); if (r) { r[1]._by = x.by || ''; r[1]._note = x.note || ''; (add.items.get(r[0]) || add.items.set(r[0], []).get(r[0])).push(r[1]); } });
   }
   addByFill();
   for (const k of FIX_KEYS) addPut(k);
   fixAll(); if (typeof conList === 'function') conList();
 }
 if (FIREBASE_CONFIG) fetch(FIREBASE_CONFIG.databaseURL + '/additions.json').then(r => r.ok ? r.json() : null).then(j => { if (j && !add.off) addSet(j); }).catch(() => {});
-// owner: contributions accepted before "by" was saved get the contributor's name from contributions/{uid}/{id} (once each)
+// owner: each accepted contribution keeps the contributor's name ("Added by") and the contribution's Description ("note")
+// from contributions/{uid}/{id}: filled in for ones accepted before these were saved, and the Description follows later edits
 function addByFill() {
   if (!isOwner || !cloud.fb || !con.all) return;
   const { fs, db } = cloud.fb;
   for (const [aid, x] of Object.entries(add.list)) {
-    if (!x || x.by || !x.cid || add.byAsked && add.byAsked.has(aid)) continue;
-    const [uid, id] = x.cid.split('/'), c = (con.all[uid] || {})[id], name = c && c.name; if (!name) continue;
-    (add.byAsked = add.byAsked || new Set()).add(aid);
-    fs.update(fs.ref(db, 'additions/' + aid), { by: String(name).slice(0, 100) }).catch(() => {});
+    if (!x || !x.cid) continue;
+    const [uid, id] = x.cid.split('/'), c = (con.all[uid] || {})[id]; if (!c) continue;
+    const patch = {}, note = String(c.note || '').slice(0, 1000);
+    if (!x.by && c.name) patch.by = String(c.name).slice(0, 100);
+    if ((x.note || '') !== note) patch.note = note;
+    const key = aid + JSON.stringify(patch); if (!Object.keys(patch).length || (add.byAsked = add.byAsked || new Set()).has(key)) continue;
+    add.byAsked.add(key); fs.update(fs.ref(db, 'additions/' + aid), patch).catch(() => {});
   }
 }
 // owner: accept a contribution into its layer, or take it out again
@@ -3873,7 +3883,7 @@ async function addAccept(uid, id, r, msg) {
   if (!confirm(`Add ${ok} item${ok === 1 ? '' : 's'} to the "${r.layer}" layer for everyone?` + (skip ? `\n(${skip} item${skip === 1 ? '' : 's'} of the wrong kind will be left out.)` : ''))) return;
   const { fs, db } = cloud.fb;
   try {
-    await fs.push(fs.ref(db, 'additions'), { cid: uid + '/' + id, layer: r.layer, feats: r.feats, by: String(r.name || '').slice(0, 100), at: fs.serverTimestamp() }); // by: shown as "Added by"
+    await fs.push(fs.ref(db, 'additions'), { cid: uid + '/' + id, layer: r.layer, feats: r.feats, by: String(r.name || '').slice(0, 100), note: String(r.note || '').slice(0, 1000), at: fs.serverTimestamp() }); // by: "Added by"; note: the Description
     await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'added' }).catch(() => {});
     msg(`Added to ${r.layer}.` + await ghNote(() => ghAddItems(r.layer, r.feats), msg));
     const keys = [...new Set(r.feats.map(f => addKeyOf(r.layer, f)).filter(Boolean))]; fixLayersOn(keys);
