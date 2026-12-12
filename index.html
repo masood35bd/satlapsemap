@@ -341,6 +341,7 @@
   #tip.on { opacity:1; }
   .satq { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--muted); } /* Sat image: Most recent / High-res */
   .satq > span { flex:1; } .satq button { width:auto; margin:0; padding:5px 10px; font-size:12px; }
+  .satdate { font-size:12px; color:var(--muted); margin-top:4px; } .satdate b { color:var(--text); font-weight:600; } /* the shown imagery's date, dd-mm-yyyy */
   .hs-row { display:flex; align-items:center; gap:6px; margin-top:6px; }
   .hs-row button { width:30px; flex:0 0 30px; height:30px; margin:0; padding:0; font-size:16px; line-height:1; }
   .hs-track { position:relative; flex:1; height:26px; }
@@ -532,7 +533,8 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     </div>
     <div class="hs-datebar"><b id="vdate">Loading…</b></div>
   </div>
-  <div class="satq"><span>Sat image <span class="info" data-tip="<b>Most recent</b>: the newest clear Landsat / Sentinel-2 photo of the area in the frame (30 m; looks back up to 4 months).<br><b>High-res</b>: the sharpest photo there, from the newest Esri World Imagery Wayback version.">ⓘ</span></span><button type="button" id="satrecent" class="sec">Most recent</button><button type="button" id="sathigh" class="sec">High-res</button></div>
+  <div class="satq"><span>Satellite image <span class="info" data-tip="<b>Most recent</b>: the newest clear Landsat / Sentinel-2 photo of the area in the frame (30 m; looks back up to 4 months).<br><b>High-res</b>: the sharpest photo there, from the newest Esri World Imagery Wayback version.">ⓘ</span></span><button type="button" id="satrecent" class="sec">Most recent</button><button type="button" id="sathigh" class="sec">High-res</button></div>
+  <div class="satdate">Date: <b id="satdate">—</b></div>
   </details>
 
   <details class="panel" data-k="display" open><summary>2. Map layers</summary>
@@ -2259,17 +2261,20 @@ function showSliderDate(ci, pending) {
 }
 
 let badgeTimer, badgeTok = 0;
+// the "Date:" line under Satellite image: the shown imagery's date as dd-mm-yyyy (a year alone for yearly mosaics)
+function satDateLine(d) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); $('satdate').textContent = m ? `${m[3]}-${m[2]}-${m[1]}` : d || '—'; }
 function updateBadge() {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
     const el = $('badge'), tok = ++badgeTok;
     if (basemap === 'map') { el.textContent = 'Map view · © OpenFreeMap © OpenStreetMap contributors'; return; }
-    if (dispOther) { el.textContent = `Imagery: ${fmtDay(dispOther.date)}${dispOther.sub ? ' · ' + dispOther.sub : ''}`; return; }
-    if (!dispRel) { el.textContent = 'Imagery: Esri World Imagery (live)'; return; }
+    if (dispOther) { satDateLine(dispOther.date); el.textContent = `Imagery: ${fmtDay(dispOther.date)}${dispOther.sub ? ' · ' + dispOther.sub : ''}`; return; }
+    if (!dispRel) { satDateLine(''); el.textContent = 'Imagery: Esri World Imagery (live)'; return; }
     const e = dateEntry(waybackCache.indexOf(dispRel));
     if (!e.done) { el.textContent = 'Looking up capture date…'; showSliderDate(null, true); }
     const ci = await e.p;
     if (tok !== badgeTok) return;
+    satDateLine(ci && ci.date);
     el.textContent = ci
       ? `Imagery captured ${fmtDay(ci.date)}${ci.src ? ' · ' + ci.src : ''}${ci.res ? ' · ' + ci.res + ' m' : ''} (frame centre)`
       : 'Capture date unavailable here';
