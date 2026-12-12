@@ -5929,9 +5929,9 @@ const TrackCtl = L.Control.extend({
 new TrackCtl().addTo(map);
 
 // ---- "Near me" box while following or recording: the upazila and district you are in, and BWDB structures and rivers
-// within 500 m (Follow me) or 1 km (while recording a track)
-const NEAR_M = 500, NEAR_REC_M = 1000;
-const nearRadius = () => rec.state !== 'idle' ? NEAR_REC_M : NEAR_M;
+// within 1 km (Follow me and Record track)
+const NEAR_M = 1000;
+const nearRadius = () => NEAR_M;
 const near = { box: null, last: null, at: 0, ll: null, loading: null, off: false };
 function nearBox() {
   if (near.box) return near.box;
@@ -5981,12 +5981,12 @@ function nearUpdate(ll, force) {
       if (best <= R &&(!rv.has(key) || rv.get(key)[1] > best)) rv.set(key, [r.n.trim(), best]);
     }
     const rivers = [...rv.values()].sort((a, c) => a[1] - c[1]);
-    const m = d => d < 1 ? '0 m' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m', many = R > NEAR_M; // more names in the wider circle
+    const m = d => d < 1 ? '0 m' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m';
     b.querySelector('.nbc').innerHTML =
       `<div class="nbadm">${u ? `<b>${esc(u[0])}</b>, ${esc(u[1])}` : '<span class="nbn">Outside the upazila boundaries</span>'}</div>` +
-      // only the names of what is within 500 m / 1 km, nearest first (nothing near: nothing shown); ● BWDB structure, ≈ river
-      st.slice(0, many ? 8 : 5).map(([r, d]) => `<div class="nbi" title="BWDB structure, ${m(d)}"><span class="nbs">●</span> ${esc(r[2] || r[3] || 'Structure')} <span class="nbd">${m(d)}</span></div>`).join('') +
-      rivers.slice(0, many ? 5 : 4).map(([n, d]) => `<div class="nbi" title="River, ${m(d)}"><span class="nbr">≈</span> ${esc(n)} <span class="nbd">${m(d)}</span></div>`).join('');
+      // only the names of what is within 1 km, nearest first (nothing near: nothing shown); ● BWDB structure, ≈ river
+      st.slice(0, 5).map(([r, d]) => `<div class="nbi" title="BWDB structure, ${m(d)}"><span class="nbs">●</span> ${esc(r[2] || r[3] || 'Structure')} <span class="nbd">${m(d)}</span></div>`).join('') +
+      rivers.slice(0, 4).map(([n, d]) => `<div class="nbi" title="River, ${m(d)}"><span class="nbr">≈</span> ${esc(n)} <span class="nbd">${m(d)}</span></div>`).join('');
   });
 }
 
