@@ -341,7 +341,7 @@
   #tip.on { opacity:1; }
   .satq { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--muted); } /* Sat image: Most recent / High-res */
   .satq > span { flex:1; } .satq button { width:auto; margin:0; padding:5px 10px; font-size:12px; }
-  .satdate { font-size:12px; color:var(--muted); margin-top:4px; } .satdate b { color:var(--text); font-weight:600; } /* the shown imagery's date, dd-mm-yyyy */
+  .satdate { font-size:12px; color:var(--muted); margin-top:4px; } .satdate b { color:var(--text); font-weight:600; } /* the shown imagery's date, 6-Dec-2026 */
   .hs-row { display:flex; align-items:center; gap:6px; margin-top:6px; }
   .hs-row button { width:30px; flex:0 0 30px; height:30px; margin:0; padding:0; font-size:16px; line-height:1; }
   .hs-track { position:relative; flex:1; height:26px; }
@@ -687,7 +687,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   <div class="mapwrap" id="mapwrap">
     <div id="map"></div>
     <div class="shade" id="sh-t"></div><div class="shade" id="sh-b"></div><div class="shade" id="sh-l"></div><div class="shade" id="sh-r"></div>
-    <div id="frame"><span id="framelab">Export area</span></div>
+    <div id="frame"></div>
     <div id="basemap">
       <button data-m="sat">Satellite</button><button data-m="hyb">Hybrid</button><button data-m="map">Map</button>
     </div>
@@ -2011,7 +2011,7 @@ function geom(maxZ = 18, maxW) {
   return { z, nw: map.project(nwLL, z).floor(), w, h, nwLL, seLL, center };
 }
 function updateFrameLabel() {
-  if (!map._loaded) return;
+  if (!map._loaded || !$('framelab')) return; // no label over the frame now (the span was removed)
   const g = geom(basemap === 'map' ? 19 : 18);
   $('framelab').textContent = `Export area · ${aspect} ·${g.w}×${g.h}px`;
 }
@@ -2261,8 +2261,8 @@ function showSliderDate(ci, pending) {
 }
 
 let badgeTimer, badgeTok = 0;
-// the "Date:" line under Satellite image: the shown imagery's date as dd-mm-yyyy (a year alone for yearly mosaics)
-function satDateLine(d) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); $('satdate').textContent = m ? `${m[3]}-${m[2]}-${m[1]}` : d || '—'; }
+// the "Date:" line under Satellite image: the shown imagery's date as 6-Dec-2026 (a year alone for yearly mosaics)
+function satDateLine(d) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); $('satdate').textContent = m ? fmtDay(m[0]) : d || '—'; }
 function updateBadge() {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
