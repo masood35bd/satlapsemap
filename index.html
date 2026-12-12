@@ -11,6 +11,10 @@
 <link rel="manifest" href="site.webmanifest" crossorigin="use-credentials"><!-- send cookies: the site.je host answers cookie-less requests with its anti-bot page -->
 <meta name="theme-color" content="#0f1720">
 <meta name="apple-mobile-web-app-title" content="SatLapseMap">
+<!-- iPhone / iPad: added to the Home Screen it opens full screen like an app, with a dark status bar -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <!-- description and link-preview tags (WhatsApp, Facebook, LinkedIn, X) -->
 <meta name="description" content="SatLapseMap: free browser tool to watch how any place in Bangladesh has changed since 1989. Build satellite timelapses (MP4, AVI, GIF) from Esri, Sentinel-2, Landsat and NASA MODIS imagery, and save print-ready maps with BWDB structures, water-level stations, haors and rivers.">
 <meta name="author" content="Dr. Muhammad Masood">
@@ -93,14 +97,14 @@
   h1.brand #signbtn { margin:0; width:auto; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:3px 10px; font-size:12px; font-weight:600; background:transparent; color:var(--acc); border:1px solid var(--line); border-radius:12px; }
   h1.brand #signbtn:hover { border-color:var(--acc); }
   h1.brand #installbtn { margin:0; width:auto; padding:3px 10px; font-size:12px; font-weight:600; background:var(--acc); color:#04201a; border:1px solid var(--acc); border-radius:12px; }
-  #acct { max-width:min(400px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:20px 22px 16px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.55; }
-  #acct::backdrop { background:rgba(0,0,0,.6); }
-  #acct h2 { margin:0 0 8px; font-size:17px; text-transform:none; letter-spacing:0; color:var(--text); display:flex; align-items:center; gap:10px; }
+  #acct, #iosinst { max-width:min(400px, calc(100vw - 32px)); background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:20px 22px 16px; box-shadow:0 10px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.55; }
+  #acct::backdrop, #iosinst::backdrop { background:rgba(0,0,0,.6); }
+  #acct h2, #iosinst h2 { margin:0 0 8px; font-size:17px; text-transform:none; letter-spacing:0; color:var(--text); display:flex; align-items:center; gap:10px; }
   #acct h2 img { width:30px; height:30px; border-radius:50%; }
-  #acct p { margin:0 0 10px; }
-  #acct .small { font-size:11.5px; color:var(--muted); }
-  #acct .btns { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:6px; }
-  #acct .btns button { width:auto; margin:0; padding:6px 14px; }
+  #acct p, #iosinst p { margin:0 0 10px; }
+  #acct .small, #iosinst .small { font-size:11.5px; color:var(--muted); }
+  #acct .btns, #iosinst .btns { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:6px; }
+  #acct .btns button, #iosinst .btns button { width:auto; margin:0; padding:6px 14px; }
   h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; }
   label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
   input, select, button { width:100%; padding:8px; border-radius:6px; border:1px solid var(--line); background:var(--field); color:var(--text); font:inherit; }
@@ -464,6 +468,14 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <button id="acctoff" type="button" class="sec" hidden>Sign out</button>
       <button id="acctclose" type="button" class="sec">Close</button>
     </div>
+  </dialog>
+  <dialog id="iosinst" aria-labelledby="ioshd">
+    <h2 id="ioshd"><img src="sat-image-bd-icon-180x180.png" alt="" width="30" height="30" style="border-radius:8px">Install on iPhone / iPad</h2>
+    <p>1. In <b>Safari</b>, tap the <b>Share</b> button <span aria-hidden="true" style="display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 5px;font-size:12px">⬆</span> (bottom of the screen on iPhone, top on iPad).</p>
+    <p>2. Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</p>
+    <p>3. Open <b>SatLapseMap</b> from its icon on the Home Screen: it runs full screen, like an app.</p>
+    <p class="small">In Chrome or another browser on iPhone, open this page in Safari first, or use that browser's Share menu if it offers Add to Home Screen.</p>
+    <div class="btns"><button id="iosclose" type="button" class="sec">Close</button></div>
   </dialog>
   <dialog id="whodlg" aria-labelledby="whohd">
     <h2 id="whohd">Contributors</h2>
@@ -6579,7 +6591,15 @@ function logApp(event) {
   } catch (e) {}
 }
 if (matchMedia('(display-mode: standalone)').matches && recall('appOpened', '') !== today()) { store('appOpened', today()); logApp('open'); } // once a day per installed copy
+// iPhone / iPad: Safari has no install prompt, so Install shows how to add the app to the Home Screen
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+if (isIOS && !isApp) $('installbtn').hidden = false;
+if (isIOS && navigator.standalone && recall('appOpened', '') !== today()) { store('appOpened', today()); logApp('open'); } // the iPhone app in use
+$('iosclose').onclick = () => $('iosinst').close();
+$('iosinst').addEventListener('click', e => { if (e.target === $('iosinst')) $('iosinst').close(); });
 $('installbtn').onclick = async () => {
+  if (!installAsk && isIOS) { $('iosinst').showModal(); logApp('ios-howto'); return; }
   if (!installAsk) return;
   installAsk.prompt(); const { outcome } = await installAsk.userChoice;
   if (outcome === 'accepted') { installAsk = null; $('installbtn').hidden = true; }
