@@ -1577,7 +1577,7 @@ function conListen(ok) {
   if (!ok) { if (con.offList) con.offList(); con.offList = null; con.all = null; conList(); return; }
   if (con.offList || !cloud.fb) return;
   const { fs, db } = cloud.fb;
-  con.offList = fs.onValue(fs.ref(db, 'contributions'), snap => { con.all = snap.val() || {}; conList(); if (con.layer) conDraw(con.all); },
+  con.offList = fs.onValue(fs.ref(db, 'contributions'), snap => { con.all = snap.val() || {}; conList(); if (con.layer) conDraw(con.all); if (typeof addByFill === 'function') addByFill(); },
     e => { con.offList = null; $('conall').innerHTML = `<p class="small">Could not read contributions: ${esc(e.message)}</p>`; });
 }
 const conRecs = all => { const recs = [];
@@ -3678,7 +3678,10 @@ function fixHtml(html, k, it) {
       if (!tr) { tr = tbl.insertRow(foot ? foot.rowIndex : -1); tr.insertCell().textContent = field; tr.insertCell(); }
       tr.cells[1].className = ''; tr.cells[1].textContent = value;
     }
-    const tr = tbl.insertRow(foot ? foot.rowIndex : -1); tr.insertCell().textContent = 'Added'; tr.insertCell().textContent = 'User contribution';
+    // "Added by" the contributor, in place of the layer's Source (e.g. JICA for the river training works)
+    const src = rowOf('Source'), tr = src || tbl.insertRow(foot ? foot.rowIndex : -1);
+    if (!src) { tr.insertCell(); tr.insertCell(); }
+    tr.cells[0].textContent = 'Added by'; tr.cells[1].className = ''; tr.cells[1].textContent = it._by || 'a contributor';
   }
   for (const [field, value] of Object.entries(f || {})) {
     if (field === 'Name') continue; // names are changed in the data itself
@@ -3844,12 +3847,24 @@ function addSet(list) {
   for (const [aid, x] of Object.entries(add.list)) {
     if (!x || !Array.isArray(x.feats)) continue;
     if (x.cid) add.byCid.set(x.cid, aid);
-    x.feats.forEach((f, i) => { const r = f && addItem(x.layer, f, aid, i); if (r) (add.items.get(r[0]) || add.items.set(r[0], []).get(r[0])).push(r[1]); });
+    x.feats.forEach((f, i) => { const r = f && addItem(x.layer, f, aid, i); if (r) { r[1]._by = x.by || ''; (add.items.get(r[0]) || add.items.set(r[0], []).get(r[0])).push(r[1]); } });
   }
+  addByFill();
   for (const k of FIX_KEYS) addPut(k);
   fixAll(); if (typeof conList === 'function') conList();
 }
 if (FIREBASE_CONFIG) fetch(FIREBASE_CONFIG.databaseURL + '/additions.json').then(r => r.ok ? r.json() : null).then(j => { if (j && !add.off) addSet(j); }).catch(() => {});
+// owner: contributions accepted before "by" was saved get the contributor's name from contributions/{uid}/{id} (once each)
+function addByFill() {
+  if (!isOwner || !cloud.fb || !con.all) return;
+  const { fs, db } = cloud.fb;
+  for (const [aid, x] of Object.entries(add.list)) {
+    if (!x || x.by || !x.cid || add.byAsked && add.byAsked.has(aid)) continue;
+    const [uid, id] = x.cid.split('/'), c = (con.all[uid] || {})[id], name = c && c.name; if (!name) continue;
+    (add.byAsked = add.byAsked || new Set()).add(aid);
+    fs.update(fs.ref(db, 'additions/' + aid), { by: String(name).slice(0, 100) }).catch(() => {});
+  }
+}
 // owner: accept a contribution into its layer, or take it out again
 async function addAccept(uid, id, r, msg) {
   const ok = r.feats.filter(f => addKeyOf(r.layer, f)).length, skip = r.feats.filter(Boolean).length - ok;
@@ -3858,7 +3873,7 @@ async function addAccept(uid, id, r, msg) {
   if (!confirm(`Add ${ok} item${ok === 1 ? '' : 's'} to the "${r.layer}" layer for everyone?` + (skip ? `\n(${skip} item${skip === 1 ? '' : 's'} of the wrong kind will be left out.)` : ''))) return;
   const { fs, db } = cloud.fb;
   try {
-    await fs.push(fs.ref(db, 'additions'), { cid: uid + '/' + id, layer: r.layer, feats: r.feats, at: fs.serverTimestamp() });
+    await fs.push(fs.ref(db, 'additions'), { cid: uid + '/' + id, layer: r.layer, feats: r.feats, by: String(r.name || '').slice(0, 100), at: fs.serverTimestamp() }); // by: shown as "Added by"
     await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'added' }).catch(() => {});
     msg(`Added to ${r.layer}.` + await ghNote(() => ghAddItems(r.layer, r.feats), msg));
     const keys = [...new Set(r.feats.map(f => addKeyOf(r.layer, f)).filter(Boolean))]; fixLayersOn(keys);
