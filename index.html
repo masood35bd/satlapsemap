@@ -339,6 +339,8 @@
   .info:hover { color:var(--acc); }
   #tip { position:fixed; z-index:5000; max-width:280px; background:var(--tipbg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font-size:12px; line-height:1.45; box-shadow:0 4px 14px rgba(0,0,0,.5); pointer-events:none; opacity:0; transition:opacity .12s; }
   #tip.on { opacity:1; }
+  .satq { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--muted); } /* Sat image: Most recent / High-res */
+  .satq > span { flex:1; } .satq button { width:auto; margin:0; padding:5px 10px; font-size:12px; }
   .hs-row { display:flex; align-items:center; gap:6px; margin-top:6px; }
   .hs-row button { width:30px; flex:0 0 30px; height:30px; margin:0; padding:0; font-size:16px; line-height:1; }
   .hs-track { position:relative; flex:1; height:26px; }
@@ -530,6 +532,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     </div>
     <div class="hs-datebar"><b id="vdate">Loading…</b></div>
   </div>
+  <div class="satq"><span>Sat image <span class="info" data-tip="<b>Most recent</b>: the newest clear Landsat / Sentinel-2 photo of the area in the frame (30 m; looks back up to 4 months).<br><b>High-res</b>: the sharpest photo there, from the newest Esri World Imagery Wayback version.">ⓘ</span></span><button type="button" id="satrecent" class="sec">Most recent</button><button type="button" id="sathigh" class="sec">High-res</button></div>
   </details>
 
   <details class="panel" data-k="display" open><summary>2. Map layers</summary>
@@ -4799,6 +4802,44 @@ async function clearestDay(s, year, month, g, tz) {
   if (!best || best.score > 0.6) return null;
   return { date: best.date, url: best.url, sub: [best.name, s.note, s.res, `${Math.round(best.score * 100)}% cloud`].filter(Boolean).join(' · ') };
 }
+
+// newest mostly clear day for a daily source in the frame, looking back from yesterday (up to `days` days), or null
+async function recentDay(s, g, tz, days = 120, onDay) {
+  const p2 = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  let pz = tz; while (pz > 1 && g.w * 2 ** (pz - g.z) > 256) pz--;
+  const k = 2 ** (pz - g.z), gp = { z: pz, nw: L.point(g.nw.x * k, g.nw.y * k).floor(), w: Math.max(8, Math.round(g.w * k)), h: Math.max(8, Math.round(g.h * k)) };
+  let best = null;
+  for (let i = 1; i <= days; i += 6) { // 6 days at a time, newest first
+    const cands = [];
+    for (let j = i; j < i + 6 && j <= days; j++) { const date = ymd(new Date(Date.now() - j * 864e5)); for (const [layer, name] of s.layers) cands.push({ date, name, url: GIBS(layer, date, s.matrix, s.ext) }); }
+    if (onDay) onDay(cands[cands.length - 1].date);
+    await Promise.all(cands.map(async c => { c.score = await probeScore(c.url, gp, s.fc); }));
+    for (const c of cands) if (!best || c.score < best.score) best = c;
+    const ok = cands.filter(c => c.score < 0.15).sort((a, b) => b.date.localeCompare(a.date) || a.score - b.score)[0];
+    if (ok) { best = ok; break; } // the newest clear one
+  }
+  if (!best || best.score > 0.6) return null;
+  return { date: best.date, url: best.url, sub: [best.name, s.note, s.res, `${Math.round(best.score * 100)}% cloud`].filter(Boolean).join(' · ') };
+}
+// "Sat image" buttons: Most recent = the newest clear NASA HLS (Landsat / Sentinel-2) day for the frame; High-res = the newest Esri Wayback version
+let satqTok = 0;
+$('satrecent').onclick = async () => {
+  const b = $('satrecent'), tok = ++satqTok, S = SOURCES.hls; if (basemap !== 'sat') setBasemap('sat');
+  b.disabled = true; b.textContent = 'Searching…';
+  const g = geom(18), r = await recentDay(S, g, Math.min(g.z, S.maxZ), 120, d => { if (tok === satqTok) $('badge').textContent = `Looking for the newest clear image (back to ${fmtDay(d)})…`; });
+  b.disabled = false; b.textContent = 'Most recent';
+  if (tok !== satqTok) return;
+  if (!r) { $('badge').textContent = 'No clear image of this area in the last 4 months'; return; }
+  const yr = +r.date.slice(0, 4), mon = +r.date.slice(5, 7);
+  $('src').value = 'hls'; $('mon').value = mon; srcChanged(); // the slider shows HLS, on that year and month
+  const i = vList.findIndex(it => it.year === yr); if (i < 0) return;
+  (vList[i].found = vList[i].found || {})[viewKey() + '|' + mon] = r; // this day, not the month's clearest
+  vPick(i, true);
+};
+$('sathigh').onclick = () => {
+  satqTok++; if (basemap !== 'sat') setBasemap('sat');
+  $('src').value = 'wayback'; srcChanged(); // the newest Wayback version: the sharpest imagery
+};
 
 // ================= timelines =================
 async function getTimeline() {
