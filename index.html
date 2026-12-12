@@ -679,7 +679,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
   <div class="note"><span class="info" id="credits" data-tip="">ⓘ Data sources &amp; credits</span> · <a href="#about" id="aboutlink">About</a></div>
   <div class="footer">© Dr. Muhammad Masood<br><a href="mailto:masood35bd@yahoo.com">masood35bd@yahoo.com</a></div>
   <div class="note" id="lastupd" style="text-align:center;margin-top:8px">Last update: </div>
-  <div style="text-align:center;margin-top:10px"><a href="https://info.flagcounter.com/qHju"><img src="https://s05.flagcounter.com/mini/qHju/bg_FFFFFF/txt_000000/border_CCCCCC/flags_0/" alt="Flag Counter" border="0"></a></div>
+  <div style="text-align:center;margin-top:10px"><a href="https://info.flagcounter.com/qHju"><img src="https://s05.flagcounter.com/mini/qHju/bg_FFFFFF/txt_000000/border_CCCCCC/flags_0/" loading="lazy" alt="Flag Counter" border="0"></a></div>
   <div class="note" id="totsaves" style="text-align:center;margin-top:6px">… maps saved</div>
 </aside>
 
@@ -2483,6 +2483,9 @@ const BWDB_COLOR = '#ff3b30';
 let bwdbData = [], bwdbCells = new Map(), bwdbLoading = null;
 const bwdbOn = () => $('ov-bwdb').checked && bwdbData.length > 0;
 const cellKey = (i, j) => i * 10000 + j; // 0.1° grid cells
+// layer data files (several MB) start downloading only once the page and its first satellite tiles have loaded (or after 3 s),
+// so at start-up the imagery is not held up by them; later, when a layer is switched on, at once
+const pageReady = document.readyState === 'complete' ? Promise.resolve() : new Promise(r => { addEventListener('load', r, { once: true }); setTimeout(r, 3000); });
 function ensureBwdb() { // load the 5 MB data file only when the layer is first switched on
   if (bwdbData.length) return Promise.resolve(true);
   return bwdbLoading || (bwdbLoading = new Promise(res => {
@@ -2499,7 +2502,7 @@ function ensureBwdb() { // load the 5 MB data file only when the layer is first 
       setOv(''); ovVersion++; res(true);
     };
     s.onerror = () => { bwdbLoading = null; setOv('BWDB structures: bwdb-structures.js was not found next to this page.'); res(false); };
-    document.head.appendChild(s);
+    pageReady.then(() => document.head.appendChild(s)); // at start-up: after the page and its first imagery
   }));
 }
 function bwdbInBounds(b) { // b: L.LatLngBounds
@@ -2649,7 +2652,7 @@ function ensureExtra(k) { // load a data file only when its layer is first switc
     const s = document.createElement('script'); s.src = d.file;
     s.onload = () => { const data = window[d.global] || []; delete window[d.global]; setOv(''); res(got(data)); };
     s.onerror = () => { d.loading = null; setOv(`${d.label}: ${d.file} was not found next to this page.`); res(false); };
-    document.head.appendChild(s);
+    pageReady.then(() => document.head.appendChild(s)); // at start-up: after the page and its first imagery
   }));
 }
 function prepHaor(h) { // bounding box + a label point (centre of the largest outline)

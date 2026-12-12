@@ -1,6 +1,7 @@
 // SatLapseMap service worker: makes the site installable as an app (Edge/Chrome "Install").
-// The site's own files are fetched fresh from the network each time (so a publish shows up at once)
-// and a copy is kept, so the app still opens when the connection drops. The map libraries (Leaflet etc.,
+// The page itself is fetched fresh from the network each time (so a publish shows up at once); the map layer data files
+// open from the kept copy and are refreshed in the background (a changed data file shows from the next start).
+// A copy of everything is kept, so the app still opens when the connection drops. The map libraries (Leaflet etc.,
 // fixed versions on unpkg / jsdelivr / cdnjs) are kept too, so offline the map buttons (zoom, my location,
 // follow, record track) still show and work. Map tiles, imagery and sign-in (other sites) are left alone.
 const CACHE = 'satlapsemap-v2';
@@ -39,6 +40,15 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.origin !== self.location.origin) return; // other sites: the browser handles them as usual
+  if (/\.js$/.test(u.pathname) && !/\/sw\.js$/.test(u.pathname)) { // map layer data (several MB): the kept copy at once,
+    e.respondWith((async () => { // and a fresh copy fetched behind it for the next start (a changed file shows from the next start)
+      const c = await caches.open(CACHE), hit = await caches.match(r, { ignoreSearch: true });
+      const fresh = fetch(r, { cache: 'no-cache' }).then(res => { if (res.ok) c.put(r, res.clone()).catch(() => {}); return res; });
+      if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
+      try { return await fresh; } catch (err) { return Response.error(); }
+    })());
+    return;
+  }
   e.respondWith((async () => {
     try {
       const res = await fetch(r, { cache: 'no-cache' }); // ask the server whether the file changed
