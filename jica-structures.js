@@ -30,5 +30,7 @@ window.JICA_STRUCTURES = [
 [24.401188,89.801256,"Jamuna Bridge East Guide Bund","Guide bund",""],
 [24.857111,89.575803,"Sariakandi Fishpass","Fish pass",""],
 [23.471016,90.265744,"Padma Bridge left on going Guide Bund","Guide bund","Ongoing"],
-[23.417224,90.216027,"Padma Bridge right on going Guide Bund","Guide bund","Ongoing"]
+[23.417224,90.216027,"Padma Bridge right on going Guide Bund","Guide bund","Ongoing"],
+[25.086015,89.71302,"Km 5.35","Revetment / bank protection","Existing"],
+[25.104898,89.716593,"Km 3.85","Revetment / bank protection",""]
 ];
