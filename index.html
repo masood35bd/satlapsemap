@@ -1152,6 +1152,8 @@ map.on('popupopen', e => {
       const design = rows.find(tr => /^Design\/Drawing No/.test(lab(tr)));
       if (design) design.after(om[0]);
     }
+    // Description rows (often long) wait behind "More" too
+    for (const tr of tbl.querySelectorAll('tr')) if (/^description$/i.test(lab(tr))) tr.classList.add('morerow');
     // a row with no data: its value is "—" (or only "—" parts, as in "District / Upazila: — / —")
     const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.classList.contains('morerow') || tr.children[1].classList.contains('nd') || /^[\s—,()]+$/.test(tr.children[1].textContent)));
     if (!blank.length || pc.querySelector('.pmore')) continue;
@@ -1706,6 +1708,19 @@ function conAttrRows(layer, a) {
   return O.map(([label], i) => got.has(i) ? tr(conKey(got.get(i)[0]), got.get(i)[1]) : tr(label, '')).join('') +
     entries.filter(e => conRank(layer, e[0]) >= O.length && e[1]).map(([k, v]) => tr(conKey(k), v)).join('');
 }
+// the map-layer buttons of item i: Accept this item / Accept all, or (in the layer) Remove this item / Remove all
+function conLayerBtns(uid, id, r, i) {
+  const cid = uid + '/' + id, n = r.feats.filter(Boolean).length, inN = add.byCid.has(cid) ? addFeats(add.list[add.byCid.get(cid)]).length : 0;
+  const thing = (r.feats[i] || {}).g === 'pt' ? 'placemark' : 'path';
+  if (n < 2) return inN ? '<div class="sbtns"><span class="conin">✓ In the map layer</span><button type="button" class="sec cnx">↶ Remove from map layer</button></div>'
+    : '<div class="sbtns"><button type="button" class="cna" title="Add it to the map layer for everyone">✓ Accept into map layer</button></div>';
+  const mine = addHas(cid, i);
+  return '<div class="sbtns">' + (mine ? `<span class="conin">✓ This item is in the map layer</span><button type="button" class="sec cnxi" title="Take only this ${thing} out of the map layer">↶ Remove this item</button>`
+      : `<button type="button" class="cnai" title="Add only this ${thing} to the map layer for everyone">✓ Accept this item</button>`) +
+    (inN < n ? `<button type="button" class="${mine ? 'sec ' : ''}cna" title="Add all its items (${n - inN} not in yet) to the map layer">✓ Accept all</button>` : '') +
+    (inN > 1 || (inN && !mine) ? `<button type="button" class="sec cnx" title="Take all its items (${inN} in the layer) out of the map layer">↶ Remove all</button>` : '') +
+    `</div><div class="small" style="margin:2px 0 4px">${inN} of ${n} items in the map layer</div>`;
+}
 function conPopup(uid, id, r, i) {
   const f = r.feats[i] || {}, d = document.createElement('div'); d.className = 'sgpop';
   const row = (k, v) => v ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
@@ -1718,8 +1733,7 @@ function conPopup(uid, id, r, i) {
 
     '<div class="sbtns"><button type="button" data-s="added">Mark added</button><button type="button" class="sec" data-s="rejected">Not added</button>' +
     (r.status && r.status !== 'new' ? '<button type="button" class="sec" data-s="new">Mark waiting</button>' : '') + '</div>' +
-    (add.byCid.has(uid + '/' + id) ? '<div class="sbtns"><span class="conin">✓ In the map layer</span><button type="button" class="sec cnx">↶ Remove from map layer</button></div>'
-      : '<div class="sbtns"><button type="button" class="cna" title="Add its items to the map layer for everyone">✓ Accept into map layer</button></div>') +
+    conLayerBtns(uid, id, r, i) +
     '<div class="sbtns"><button type="button" class="sec cne">Edit</button><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button>' +
     (r.feats.filter(Boolean).length > 1 ? `<button type="button" class="sec cndi" title="Delete only this ${f.g === 'pt' ? 'placemark' : 'path'}; the other items stay">Delete this item</button>` : '') +
     `<button type="button" class="sec cnd" title="Delete the whole contribution (all its items)">${r.feats.filter(Boolean).length > 1 ? 'Delete all' : 'Delete'}</button></div><div class="sgmsg"></div>`;
@@ -1727,7 +1741,9 @@ function conPopup(uid, id, r, i) {
   d.querySelectorAll('[data-s]').forEach(b => b.onclick = () => fs.update(ref, { status: b.dataset.s }).catch(e => msg('Could not save: ' + e.message)));
   d.querySelector('.cnk').onclick = () => conKml(r);
   if (d.querySelector('.cna')) d.querySelector('.cna').onclick = () => setTimeout(() => addAccept(uid, id, r, msg));
+  if (d.querySelector('.cnai')) d.querySelector('.cnai').onclick = () => setTimeout(() => addAccept(uid, id, r, msg, i));
   if (d.querySelector('.cnx')) d.querySelector('.cnx').onclick = () => setTimeout(() => addRemove(uid, id, msg));
+  if (d.querySelector('.cnxi')) d.querySelector('.cnxi').onclick = () => setTimeout(() => addRemove(uid, id, msg, i));
   d.querySelector('.cnm').onclick = () => { conToMarks(r); msg('Copied to 4. My Placemarks and Paths.'); };
   d.querySelector('.cnd').onclick = () => { if (confirm('Delete this whole contribution for good?')) fs.remove(ref).catch(e => msg('Could not delete: ' + e.message)); };
   if (d.querySelector('.cndi')) d.querySelector('.cndi').onclick = () => setTimeout(() => conDelItem(uid, id, r, i, msg));
@@ -1738,16 +1754,17 @@ function conPopup(uid, id, r, i) {
 // (and the layer's data file on GitHub) too
 async function conDelItem(uid, id, r, i, msg) {
   const f = r.feats[i]; if (!f) return;
-  const aid = add.byCid.get(uid + '/' + id), x = aid && add.list[aid];
-  if (!confirm(`Delete only "${f.n || 'this item'}" (item ${i + 1} of ${r.feats.length})? The other items stay.` + (aid ? '\nIt also leaves the map layer.' : ''))) return;
+  const aid = add.byCid.get(uid + '/' + id), x = aid && add.list[aid], inLayer = addHas(uid + '/' + id, i);
+  if (!confirm(`Delete only "${f.n || 'this item'}" (item ${i + 1} of ${r.feats.length})? The other items stay.` + (inLayer ? '\nIt also leaves the map layer.' : ''))) return;
   const { fs, db } = cloud.fb, feats = r.feats.filter((_, j) => j !== i);
   try {
     await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { feats, count: feats.filter(Boolean).length, b: conBox(feats.filter(Boolean)) });
     let note = '';
-    if (x && Array.isArray(x.feats)) {
-      const af = x.feats[i] || f;
-      await fs.update(fs.ref(db, 'additions/' + aid), { feats: x.feats.filter((_, j) => j !== i) });
-      note = await ghNote(() => ghAddItems(x.layer, [af], true), msg);
+    if (x) { // the map layer's copy: this item out, the later items' numbers moved down one (as in the contribution)
+      const all = addFeats(x), af = (all.find(e => e[0] === i) || [])[1], rest = all.filter(e => e[0] !== i).map(([j, g]) => [j > i ? j - 1 : j, g]);
+      if (rest.length) await fs.update(fs.ref(db, 'additions/' + aid), { feats: Object.fromEntries(rest.map(([j, g]) => ['' + j, g])) });
+      else await fs.remove(fs.ref(db, 'additions/' + aid));
+      if (af) note = await ghNote(() => ghAddItems(x.layer, [af], true), msg);
     }
     map.closePopup(); setStatus(`Deleted "${f.n || 'item'}" from the contribution.` + note);
   } catch (e) { msg('Could not delete: ' + e.message); }
@@ -3869,12 +3886,16 @@ function addPut(k) { // the layer's loaded data: the accepted items in, earlier 
     for (const r of mine) { const ck = cellKey(Math.floor(r[0] * 10), Math.floor(r[1] * 10)); (bwdbCells.get(ck) || bwdbCells.set(ck, []).get(ck)).push(r); }
   } else extra[k].data = extra[k].data.filter(keep).concat(mine);
 }
+// an accepted contribution's items in the map layer, as [item number in the contribution, item]: all of them, or only those
+// accepted one by one (then feats holds only those numbers; the database may give it back as an object or a gappy array)
+const addFeats = x => !x || !x.feats ? [] : (Array.isArray(x.feats) ? x.feats.map((f, i) => [i, f]) : Object.entries(x.feats).map(([i, f]) => [+i, f])).filter(e => e[1]);
+const addHas = (cid, i) => { const aid = add.byCid.get(cid); return !!aid && addFeats(add.list[aid]).some(e => e[0] === i); };
 function addSet(list) {
   add.list = list || {}; add.byCid = new Map(); add.items = new Map();
   for (const [aid, x] of Object.entries(add.list)) {
-    if (!x || !Array.isArray(x.feats)) continue;
+    if (!x || !x.feats) continue;
     if (x.cid) add.byCid.set(x.cid, aid);
-    x.feats.forEach((f, i) => { const r = f && addItem(x.layer, f, aid, i); if (r) { r[1]._by = x.by || ''; r[1]._note = x.note || ''; (add.items.get(r[0]) || add.items.set(r[0], []).get(r[0])).push(r[1]); } });
+    for (const [i, f] of addFeats(x)) { const r = addItem(x.layer, f, aid, i); if (r) { r[1]._by = x.by || ''; r[1]._note = x.note || ''; (add.items.get(r[0]) || add.items.set(r[0], []).get(r[0])).push(r[1]); } }
   }
   addByFill();
   for (const k of FIX_KEYS) addPut(k);
@@ -3896,32 +3917,40 @@ function addByFill() {
     add.byAsked.add(key); fs.update(fs.ref(db, 'additions/' + aid), patch).catch(() => {});
   }
 }
-// owner: accept a contribution into its layer, or take it out again
-async function addAccept(uid, id, r, msg) {
-  const ok = r.feats.filter(f => addKeyOf(r.layer, f)).length, skip = r.feats.filter(Boolean).length - ok;
+// owner: accept a contribution into its layer (all its items, or only item `only`), or take it (or one item) out again
+async function addAccept(uid, id, r, msg, only) {
+  const cid = uid + '/' + id, aid = add.byCid.get(cid);
+  const want = r.feats.map((f, i) => [i, f]).filter(([i, f]) => f && (only === undefined || i === only) && !addHas(cid, i)); // not in the layer yet
+  const fit = want.filter(([, f]) => addKeyOf(r.layer, f)), skip = want.length - fit.length;
   if (!ADD_KEY[r.layer]) { msg(`"${r.layer}" is not one of the map layers, so it cannot be added.`); return; }
-  if (!ok) { msg(`None of its items fit ${r.layer} (wrong kind: points, lines or areas).`); return; }
-  if (!confirm(`Add ${ok} item${ok === 1 ? '' : 's'} to the "${r.layer}" layer for everyone?` + (skip ? `\n(${skip} item${skip === 1 ? '' : 's'} of the wrong kind will be left out.)` : ''))) return;
-  const { fs, db } = cloud.fb;
+  if (!fit.length) { msg(want.length ? `${only === undefined ? 'None of its items fit' : 'This item does not fit'} ${r.layer} (wrong kind: points, lines or areas).` : 'Already in the map layer.'); return; }
+  const what = only !== undefined ? `"${r.feats[only].n || 'this item'}"` : `${fit.length} item${fit.length === 1 ? '' : 's'}`;
+  if (!confirm(`Add ${what} to the "${r.layer}" layer for everyone?` + (skip ? `\n(${skip} item${skip === 1 ? '' : 's'} of the wrong kind will be left out.)` : ''))) return;
+  const { fs, db } = cloud.fb, feats = Object.fromEntries(fit.map(([i, f]) => ['' + i, f]));
   try {
-    await fs.push(fs.ref(db, 'additions'), { cid: uid + '/' + id, layer: r.layer, feats: r.feats, by: String(r.name || '').slice(0, 100), note: String(r.note || '').slice(0, 1000), at: fs.serverTimestamp() }); // by: "Added by"; note: the Description
+    if (aid) await fs.update(fs.ref(db, 'additions/' + aid), Object.fromEntries(fit.map(([i, f]) => ['feats/' + i, f]))); // more of its items
+    else await fs.push(fs.ref(db, 'additions'), { cid, layer: r.layer, feats, by: String(r.name || '').slice(0, 100), note: String(r.note || '').slice(0, 1000), at: fs.serverTimestamp() }); // by: "Added by"; note: the Description
     await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'added' }).catch(() => {});
-    msg(`Added to ${r.layer}.` + await ghNote(() => ghAddItems(r.layer, r.feats), msg));
-    const keys = [...new Set(r.feats.map(f => addKeyOf(r.layer, f)).filter(Boolean))]; fixLayersOn(keys);
-    setStatus(`${ok} item${ok === 1 ? '' : 's'} added to ${r.layer}.`);
+    const list = fit.map(e => e[1]);
+    msg(`Added to ${r.layer}.` + await ghNote(() => ghAddItems(r.layer, list), msg));
+    fixLayersOn([...new Set(list.map(f => addKeyOf(r.layer, f)))]);
+    setStatus(`${what} added to ${r.layer}.`);
   } catch (e) { msg('Could not add: ' + e.message + (/permission/i.test(e.message) ? ' (add the "additions" rules to the database rules)' : '')); }
 }
-async function addRemove(uid, id, msg) {
-  const aid = add.byCid.get(uid + '/' + id); if (!aid || !confirm('Take this contribution out of the map layer again?')) return;
-  const { fs, db } = cloud.fb;
-  const x = add.list[aid];
-  try { await fs.remove(fs.ref(db, 'additions/' + aid)); await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'new' }).catch(() => {});
-    msg('Taken out of the map layer.' + (x && x.feats ? await ghNote(() => ghAddItems(x.layer, x.feats, true), msg) : '')); }
-  catch (e) { msg('Could not remove: ' + e.message); }
+async function addRemove(uid, id, msg, only) {
+  const aid = add.byCid.get(uid + '/' + id), x = aid && add.list[aid]; if (!x) return;
+  const all = addFeats(x), out = only === undefined ? all : all.filter(e => e[0] === only); if (!out.length) return;
+  if (!confirm(only === undefined ? 'Take this contribution out of the map layer again?' : `Take "${out[0][1].n || 'this item'}" out of the map layer again? The contribution's other items stay.`)) return;
+  const { fs, db } = cloud.fb, whole = out.length === all.length;
+  try {
+    if (whole) { await fs.remove(fs.ref(db, 'additions/' + aid)); await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { status: 'new' }).catch(() => {}); }
+    else await fs.remove(fs.ref(db, `additions/${aid}/feats/${only}`));
+    msg('Taken out of the map layer.' + await ghNote(() => ghAddItems(x.layer, out.map(e => e[1]), true), msg));
+  } catch (e) { msg('Could not remove: ' + e.message); }
 }
-// the owner's later edits of an accepted contribution's item go to the map layer too
+// the owner's later edits of an accepted contribution's item go to the map layer too (only items that are in it)
 function addSync(cid, i, patch) {
-  const aid = add.byCid.get(cid); if (!aid || !cloud.fb) return;
+  const aid = add.byCid.get(cid); if (!aid || !cloud.fb || !addHas(cid, i)) return;
   const { fs, db } = cloud.fb; fs.update(fs.ref(db, `additions/${aid}/feats/${i}`), patch).catch(() => {});
 }
 // owner: every suggestion, live, in "5. Contribute to map layers" (new first; reviewed ones folded away)
