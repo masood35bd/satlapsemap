@@ -1720,7 +1720,9 @@ function conPopup(uid, id, r, i) {
     (r.status && r.status !== 'new' ? '<button type="button" class="sec" data-s="new">Mark waiting</button>' : '') + '</div>' +
     (add.byCid.has(uid + '/' + id) ? '<div class="sbtns"><span class="conin">✓ In the map layer</span><button type="button" class="sec cnx">↶ Remove from map layer</button></div>'
       : '<div class="sbtns"><button type="button" class="cna" title="Add its items to the map layer for everyone">✓ Accept into map layer</button></div>') +
-    '<div class="sbtns"><button type="button" class="sec cne">Edit</button><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button><button type="button" class="sec cnd">Delete</button></div><div class="sgmsg"></div>';
+    '<div class="sbtns"><button type="button" class="sec cne">Edit</button><button type="button" class="sec cnk">Download KML</button><button type="button" class="sec cnm">Copy to My placemarks</button>' +
+    (r.feats.filter(Boolean).length > 1 ? `<button type="button" class="sec cndi" title="Delete only this ${f.g === 'pt' ? 'placemark' : 'path'}; the other items stay">Delete this item</button>` : '') +
+    `<button type="button" class="sec cnd" title="Delete the whole contribution (all its items)">${r.feats.filter(Boolean).length > 1 ? 'Delete all' : 'Delete'}</button></div><div class="sgmsg"></div>`;
   const { fs, db } = cloud.fb, ref = fs.ref(db, `contributions/${uid}/${id}`), msg = t => { d.querySelector('.sgmsg').textContent = t; };
   d.querySelectorAll('[data-s]').forEach(b => b.onclick = () => fs.update(ref, { status: b.dataset.s }).catch(e => msg('Could not save: ' + e.message)));
   d.querySelector('.cnk').onclick = () => conKml(r);
@@ -1728,8 +1730,27 @@ function conPopup(uid, id, r, i) {
   if (d.querySelector('.cnx')) d.querySelector('.cnx').onclick = () => setTimeout(() => addRemove(uid, id, msg));
   d.querySelector('.cnm').onclick = () => { conToMarks(r); msg('Copied to 4. My Placemarks and Paths.'); };
   d.querySelector('.cnd').onclick = () => { if (confirm('Delete this whole contribution for good?')) fs.remove(ref).catch(e => msg('Could not delete: ' + e.message)); };
+  if (d.querySelector('.cndi')) d.querySelector('.cndi').onclick = () => setTimeout(() => conDelItem(uid, id, r, i, msg));
   d.querySelector('.cne').onclick = () => setTimeout(() => conEditForm(d, uid, id, r, i)); // after the click (Leaflet checks the clicked button is still in the pop-up)
   return d;
+}
+// the owner deletes one item of a contribution (the others stay); if the contribution is in its map layer, the item leaves the layer
+// (and the layer's data file on GitHub) too
+async function conDelItem(uid, id, r, i, msg) {
+  const f = r.feats[i]; if (!f) return;
+  const aid = add.byCid.get(uid + '/' + id), x = aid && add.list[aid];
+  if (!confirm(`Delete only "${f.n || 'this item'}" (item ${i + 1} of ${r.feats.length})? The other items stay.` + (aid ? '\nIt also leaves the map layer.' : ''))) return;
+  const { fs, db } = cloud.fb, feats = r.feats.filter((_, j) => j !== i);
+  try {
+    await fs.update(fs.ref(db, `contributions/${uid}/${id}`), { feats, count: feats.filter(Boolean).length, b: conBox(feats.filter(Boolean)) });
+    let note = '';
+    if (x && Array.isArray(x.feats)) {
+      const af = x.feats[i] || f;
+      await fs.update(fs.ref(db, 'additions/' + aid), { feats: x.feats.filter((_, j) => j !== i) });
+      note = await ghNote(() => ghAddItems(x.layer, [af], true), msg);
+    }
+    map.closePopup(); setStatus(`Deleted "${f.n || 'item'}" from the contribution.` + note);
+  } catch (e) { msg('Could not delete: ' + e.message); }
 }
 // the owner edits an item: its name and attributes (the layer's items in order, then any others it has), saved to contributions/{uid}/{id}/feats/{i}
 function conEditForm(d, uid, id, r, i) {
