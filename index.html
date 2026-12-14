@@ -3211,7 +3211,7 @@ function polderPopup(h) {
   const rows = [['Place', h.pl], ['IWM ID', h.iwm], ['Area', h.km2 ? h.km2 + ' km²' : ''], ['Population', n(h.pop)],
     ['Cultivable area', h.cul ? n(h.cul) + ' ha' : ''], ['Embankment', h.emb ? h.emb + ' km' : ''], ['Regulators', h.reg],
     ['Flushing inlets', h.fl], ['Drainage channels', h.dch ? h.dch + ' km' : ''], ['District', h.dist], ['Upazila', h.upz],
-    ['Scheme', h.sch], ['O&M zone', h.zone], ['O&M circle', h.circ], ['O&M division', h.div], ['O&M sub-division', h.sub]]
+    ['Scheme', h.sch], ['Zone', h.zone], ['Circle', h.circ], ['Division', h.div], ['Sub-division', h.sub]] // Zone, Circle, Division join one row (popupopen)
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
   return `<b>Polder ${esc(h.n || '')}</b><table class="bwpop">${rows}</table>`;
 }
@@ -3640,7 +3640,8 @@ const GH_COL = {
   haor: { name: 'n', 'haor system': 'sys', area: 'km2', type: 'type' },
   haor81: { name: 'n', 'bwdb division': 'div', 'embankment length': 'emb', 'design crest level': 'crest', 'embankment type': 'type' },
   polder: { name: 'n', place: 'pl', 'iwm id': 'iwm', area: 'km2', population: 'pop', 'cultivable area': 'cul', embankment: 'emb', regulators: 'reg', 'flushing inlets': 'fl',
-    'drainage channels': 'dch', district: 'dist', upazila: 'upz', scheme: 'sch', 'o&m zone': 'zone', 'o&m circle': 'circ', 'o&m division': 'div', 'o&m sub-division': 'sub' } };
+    'drainage channels': 'dch', district: 'dist', upazila: 'upz', scheme: 'sch', zone: 'zone', circle: 'circ', division: 'div', 'sub-division': 'sub',
+    'o&m zone': 'zone', 'o&m circle': 'circ', 'o&m division': 'div', 'o&m sub-division': 'sub' } }; // o&m: corrections sent before the rename
 const ghCol = (k, field) => (GH_COL[['canal', 'emb', 'bankp', 'dredge'].includes(k) ? 'work' : k] || {})[String(field).trim().toLowerCase()];
 const ghVal = (k, field, v) => { v = String(v ?? '').trim(); if (/^name$/i.test(field) && k === 'polder') v = v.replace(/^polder\s+/i, '');
   if (/^(height|width|diameter) of vent$|^invert level$|^area$|^embankment( length)?$|^design crest level$|^cultivable area$|^drainage channels$|^population$/i.test(field))
@@ -3708,7 +3709,8 @@ function fixHtml(html, k, it) {
   const f = fix.map.get(k + '|' + fkOf(it)), ad = it && it._add; if ((!f && !ad) || typeof html !== 'string') return html;
   const t = document.createElement('template'); t.innerHTML = html;
   const tbl = t.content.querySelector('table.bwpop'); if (!tbl) return html;
-  const rowOf = field => [...tbl.rows].find(r => r.cells.length === 2 && r.cells[0].textContent.trim().toLowerCase() === field.toLowerCase());
+  const rowOf = field => { field = field.toLowerCase().replace(/^o&m /, ''); // polder rows were 'O&M zone' etc. before
+    return [...tbl.rows].find(r => r.cells.length === 2 && r.cells[0].textContent.trim().toLowerCase() === field); };
   if (ad) { // an accepted contribution: what it was sent with is shown (in place of the layer's defaults), with rows added where the pop-up has none
     const foot = [...tbl.rows].find(r => r.cells.length === 2 && /^(Layer|Source|Lat, lon)$/.test(r.cells[0].textContent.trim()));
     for (const [field, value] of Object.entries(ad)) {
