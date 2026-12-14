@@ -4239,7 +4239,7 @@ function addRotHandle(cap, m, redraw) {
 }
 
 // ---- arrows: a line from tail (pts[0]) to tip (pts[1]) with a big head, and an optional caption at the tail
-const arrowHead = m => Math.max(26, m.w * 7); // head length, screen px
+const arrowHead = m => Math.max(18, m.w * 5); // head length, screen px
 function arrowParts(T, H, hl) { // screen points -> shaft end + head triangle
   const len = Math.hypot(H.x - T.x, H.y - T.y); if (len < 2) return null;
   const ux = (H.x - T.x) / len, uy = (H.y - T.y) / len; hl = Math.min(hl, len * 0.7);
