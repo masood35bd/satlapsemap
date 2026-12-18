@@ -1996,6 +1996,8 @@ function setBasemap(m) {
   store('basemapV2', m);
   distnSync();
   updateBadge();
+  // the map layers again, with their names in this view's colours (black on the Map view)
+  if (typeof extraLayer !== 'undefined') { ovVersion++; [bwdbLayer, ...Object.values(extraLayer)].forEach(l => { if (l && map.hasLayer(l)) l.redraw(); }); if (frames.length) showItem(pos); }
 }
 document.querySelectorAll('#basemap button').forEach(b => b.onclick = () => setBasemap(b.dataset.m));
 lblSync();
@@ -2578,7 +2580,7 @@ function drawBwdb(x, rows, proj, s, W, H) {
   if (!off && $('bwnames').checked && pts.length <= 2500) {
     const fs = Math.round(11 * s), boxes = [];
     x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.lineJoin = 'round';
-    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff';
+    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff'; mapInk(x);
     for (const [px, py, d] of pts) {
       if (!d[2]) continue;
       const bx = px + r + 3 * s, by = py - fs / 2 - 1, bw = x.measureText(d[2]).width, bh = fs + 2;
@@ -2800,11 +2802,13 @@ function lineLabelPt(sp, R, mx, my) { // sp: screen polylines [x, y, x, y, …];
   }
   return best;
 }
+// on the Map view (light background) the names of map-layer items are plain black, with no outline; on the imagery, white with a dark outline
+const mapInk = x => { if (basemap === 'map') { x.strokeStyle = 'rgba(0,0,0,0)'; x.fillStyle = '#000'; } };
 // names next to points / inside areas, skipping any that would overlap an earlier one
 function drawNames(x, items, s, italic, R) { // items: [x, y, text, centred, point x]; R: keep names inside this box
   const fs = Math.round(11 * s), boxes = [];
   x.font = `${italic ? 'italic ' : ''}${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff';
+  x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff'; mapInk(x);
   for (const [px, py, t, mid, ptx] of items) {
     if (!t) continue;
     const bw = x.measureText(t).width, by = py - fs / 2 - 1, bh = fs + 2;
@@ -3046,7 +3050,7 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
   if (every && $(namesId).checked) { // contour heights: a label on every line inside the frame, turned along it
     const fs = Math.round(10 * s), boxes = [], R = nameRect(W, H);
     x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center';
-    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(255,255,255,.85)'; x.fillStyle = '#000'; // black heights on a white halo
+    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(255,255,255,.85)'; x.fillStyle = '#000'; mapInk(x); // black heights on a white halo (no halo on Map)
     for (const { rv, sp, off } of shown) {
       if (off || !rv.n) continue;
       const tw = x.measureText(rv.n).width;
@@ -3072,7 +3076,7 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
   } else if ($(namesId).checked) { // names turned along the river, skipping overlaps and rivers too short on screen
     const fs = Math.round(11 * s), boxes = [], R = nameRect(W, H), named = new Set();
     x.font = `italic ${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center';
-    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = textColor;
+    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = textColor; mapInk(x);
     // longest pieces first, so a river is named on its main channel
     const order = onePerName ? [...shown].sort((a, b2) => (b2.rv.km || 0) - (a.rv.km || 0)) : shown;
     for (const { rv, sp, off } of order) {
@@ -3363,7 +3367,7 @@ function drawDistNames(x, proj, s, W, H, b) {
     if (room > 0 && (!was || room > was.room)) best.set(a.name, { cx: bx, cy: by, room, a });
   }
   x.save(); x.font = `${fs}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff';
+  x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff'; mapInk(x);
   for (const [name, c] of [...best].sort((p, q) => q[1].room - p[1].room)) { // roomiest first
     const tw = x.measureText(name).width, bx = [c.cx - tw / 2, c.cy - fs / 2, c.cx + tw / 2, c.cy + fs / 2];
     if (c.room < fs * 0.8) continue; // too little of the district in view to name it
