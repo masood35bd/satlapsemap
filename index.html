@@ -2532,6 +2532,8 @@ Object.keys(GROUPS).forEach(g => {
 //       circle, zone, union, village, noOfVent, ventHeight, ventWidth, ventDia, gateType, invertLevel] (built by convert-bwdb-structures.ps1)
 // Drawn on one canvas (not 17,000 separate markers) and only for points in view, so the map stays fast.
 const BWDB_COLOR = '#ff3b30';
+const BWDB_BIG = { 'rubber dam': ['#0033cc', 1.6, 'Rubber dam'] }; // structure types shown as a bigger dot of their own colour: [colour, size, legend name]
+const bwdbBig = d => BWDB_BIG[String(d[3] || '').toLowerCase()];
 let bwdbData = [], bwdbCells = new Map(), bwdbLoading = null;
 const bwdbOn = () => $('ov-bwdb').checked && bwdbData.length > 0;
 const cellKey = (i, j) => i * 10000 + j; // 0.1° grid cells
@@ -2573,17 +2575,20 @@ function drawBwdb(x, rows, proj, s, W, H) {
   for (const d of rows) {
     const p = proj(d);
     if (p.x < -r || p.y < -r || p.x > W + r || p.y > H + r) continue;
-    pts.push([p.x, p.y, d]); x.moveTo(p.x + r, p.y); x.arc(p.x, p.y, r, 0, 2 * Math.PI);
+    pts.push([p.x, p.y, d]); if (bwdbBig(d)) continue; x.moveTo(p.x + r, p.y); x.arc(p.x, p.y, r, 0, 2 * Math.PI);
   }
   const off = rowOff(x, { bwdb: [1] });
-  if (!off) { x.fill(); x.stroke(); }
+  if (!off) { x.fill(); x.stroke();
+    for (const [px, py, d] of pts) { const big = bwdbBig(d); if (!big) continue; // on top: bigger dots for these types
+      x.beginPath(); x.fillStyle = big[0]; x.arc(px, py, r * big[1], 0, 2 * Math.PI); x.fill(); x.stroke(); }
+  }
   if (!off && $('bwnames').checked && pts.length <= 2500) {
     const fs = Math.round(11 * s), boxes = [];
     x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.lineJoin = 'round';
     x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff'; mapInk(x);
     for (const [px, py, d] of pts) {
       if (!d[2]) continue;
-      const bx = px + r + 3 * s, by = py - fs / 2 - 1, bw = x.measureText(d[2]).width, bh = fs + 2;
+      const bx = px + r * ((bwdbBig(d) || [0, 1])[1]) + 3 * s, by = py - fs / 2 - 1, bw = x.measureText(d[2]).width, bh = fs + 2;
       if (boxes.some(q => bx < q[0] + q[2] && bx + bw > q[0] && by < q[1] + q[3] && by + bh > q[1])) continue; // skip overlapping names
       boxes.push([bx, by, bw, bh]); x.strokeText(d[2], bx, py); x.fillText(d[2], bx, py);
     }
@@ -5092,7 +5097,10 @@ function legendItems(u) {
     if (of.some(s => s.rv.st !== 'Proposed')) it.push({ t, sym: 'line', c });
     if (of.some(s => s.rv.st === 'Proposed')) it.push({ t: t + ' (proposed)', sym: 'line', c, dash: true });
   } };
-  if (has(u.bwdb)) it.push({ t: 'BWDB structure', sym: 'dot', c: BWDB_COLOR });
+  if (has(u.bwdb)) {
+    if (u.bwdb.some(p => !bwdbBig(p[2]))) it.push({ t: 'BWDB structure', sym: 'dot', c: BWDB_COLOR });
+    for (const big of new Set(u.bwdb.map(p => bwdbBig(p[2])).filter(Boolean))) it.push({ t: big[2], sym: 'dot', c: big[0], big: big[1] });
+  }
   // BWDB river training works: JICA works + the bank protection lines merged into it
   if (has(u.jica)) {
     const ks = new Set(u.jica.map(s => JICA_KIND[s.rv.k] ? s.rv.k : 'rev'));
@@ -5229,7 +5237,7 @@ function drawLegend(x, used, left, bottom, fs, maxH) {
     const cy = top + pad + row * (n + 1.5), sx = left + pad, cx = sx + sw / 2, r = f * 0.28;
     x.setLineDash([]); x.lineJoin = 'round'; x.lineCap = 'round'; x.fillStyle = it.c; x.strokeStyle = '#333'; x.lineWidth = ol;
     x.beginPath();
-    if (it.sym === 'dot') { x.arc(cx, cy, r, 0, 2 * Math.PI); x.fill(); x.stroke(); }
+    if (it.sym === 'dot') { x.arc(cx, cy, r * Math.min(it.big || 1, 1.4), 0, 2 * Math.PI); x.fill(); x.stroke(); }
     else if (it.sym === 'tri') { x.moveTo(cx, cy - r * 1.15); x.lineTo(cx + r * 1.05, cy + r * 0.75); x.lineTo(cx - r * 1.05, cy + r * 0.75); x.closePath(); x.fill(); x.stroke(); }
     else if (it.sym === 'diamond') { x.moveTo(cx, cy - r * 1.15); x.lineTo(cx + r * 1.15, cy); x.lineTo(cx, cy + r * 1.15); x.lineTo(cx - r * 1.15, cy); x.closePath(); x.fill(); x.stroke(); }
     else if (it.sym === 'sq') { x.rect(cx - r, cy - r, 2 * r, 2 * r); x.fill(); x.stroke(); }
