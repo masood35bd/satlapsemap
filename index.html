@@ -2533,7 +2533,7 @@ Object.keys(GROUPS).forEach(g => {
 // Drawn on one canvas (not 17,000 separate markers) and only for points in view, so the map stays fast.
 const BWDB_COLOR = '#ff3b30';
 const BWDB_BIG = { 'rubber dam': ['#0033cc', 1.6, 'Rubber dam'] }; // structure types shown as a bigger dot of their own colour: [colour, size, legend name]
-const bwdbBig = d => BWDB_BIG[String(d[3] || '').toLowerCase()];
+const bwdbBig = d => Array.isArray(d) ? BWDB_BIG[String(d[3] || '').toLowerCase()] : undefined; // d: a structure row (rowOff() passes a placeholder)
 let bwdbData = [], bwdbCells = new Map(), bwdbLoading = null;
 const bwdbOn = () => $('ov-bwdb').checked && bwdbData.length > 0;
 const cellKey = (i, j) => i * 10000 + j; // 0.1° grid cells
@@ -2577,11 +2577,10 @@ function drawBwdb(x, rows, proj, s, W, H) {
     if (p.x < -r || p.y < -r || p.x > W + r || p.y > H + r) continue;
     pts.push([p.x, p.y, d]); if (bwdbBig(d)) continue; x.moveTo(p.x + r, p.y); x.arc(p.x, p.y, r, 0, 2 * Math.PI);
   }
-  const off = rowOff(x, { bwdb: [1] });
-  if (!off) { x.fill(); x.stroke();
-    for (const [px, py, d] of pts) { const big = bwdbBig(d); if (!big) continue; // on top: bigger dots for these types
-      x.beginPath(); x.fillStyle = big[0]; x.arc(px, py, r * big[1], 0, 2 * Math.PI); x.fill(); x.stroke(); }
-  }
+  const off = rowOff(x, { bwdb: [[0, 0, null]] }); // the red dots' legend row
+  if (!off) { x.fill(); x.stroke(); }
+  for (const [px, py, d] of pts) { const big = bwdbBig(d); if (!big || rowOff(x, { bwdb: [[px, py, d]] })) continue; // on top: bigger dots for these types (unless their legend row is unticked)
+    x.beginPath(); x.fillStyle = big[0]; x.arc(px, py, r * big[1], 0, 2 * Math.PI); x.fill(); x.stroke(); }
   if (!off && $('bwnames').checked && pts.length <= 2500) {
     const fs = Math.round(11 * s), boxes = [];
     x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.lineJoin = 'round';
