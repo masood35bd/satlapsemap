@@ -2802,13 +2802,14 @@ function lineLabelPt(sp, R, mx, my) { // sp: screen polylines [x, y, x, y, …];
   }
   return best;
 }
-// on the Map view (light background) the names of map-layer items are plain black, with no outline; on the imagery, white with a dark outline
-const mapInk = x => { if (basemap === 'map') { x.strokeStyle = 'rgba(0,0,0,0)'; x.fillStyle = '#000'; } };
+// on the Map view (light background) the names of map-layer items are plain black, with no outline (but not the layers in INK_KEEP); on the imagery, white with a dark outline
+const INK_KEEP = new Set(['rivernames', 'majornames', 'poldernames', 'wlnames', 'haornames', 'roadsnames']); // these keep white names with a dark outline on the Map view too
+const mapInk = (x, id) => { if (basemap === 'map' && !INK_KEEP.has(id)) { x.strokeStyle = 'rgba(0,0,0,0)'; x.fillStyle = '#000'; } };
 // names next to points / inside areas, skipping any that would overlap an earlier one
-function drawNames(x, items, s, italic, R) { // items: [x, y, text, centred, point x]; R: keep names inside this box
+function drawNames(x, items, s, italic, R, id) { // items: [x, y, text, centred, point x]; R: keep names inside this box; id: the layer's names switch
   const fs = Math.round(11 * s), boxes = [];
   x.font = `${italic ? 'italic ' : ''}${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff'; mapInk(x);
+  x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.85)'; x.fillStyle = '#fff'; mapInk(x, id);
   for (const [px, py, t, mid, ptx] of items) {
     if (!t) continue;
     const bw = x.measureText(t).width, by = py - fs / 2 - 1, bh = fs + 2;
@@ -2833,7 +2834,7 @@ function drawWl(x, proj, s, W, H, b) { // blue triangles (grey = not active); re
     x.beginPath(); x.moveTo(p.x, p.y - r); x.lineTo(p.x + r * 0.9, p.y + r * 0.6); x.lineTo(p.x - r * 0.9, p.y + r * 0.6); x.closePath();
     x.fillStyle = d[4] === 'Active' ? WL_COLOR : WL_OFF; x.fill(); x.stroke();
   }
-  if ($('wlnames').checked && pts.length <= 1500) drawNames(x, pts.filter(q => !rowOff(x, { wl: [q] })).map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H));
+  if ($('wlnames').checked && pts.length <= 1500) drawNames(x, pts.filter(q => !rowOff(x, { wl: [q] })).map(([px, py, d]) => [px + r + 3 * s, py, d[2], false, px]), s, false, nameRect(W, H), 'wlnames');
   return pts;
 }
 const haorInView = (h, b) => h.b[0] <= b.getNorth() && h.b[2] >= b.getSouth() && h.b[1] <= b.getEast() && h.b[3] >= b.getWest();
@@ -2876,7 +2877,7 @@ function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { //
       const p = areaLabelPt(rings, sb, R, proj(h.lab), s);
       if (p) items.push([p.x, p.y, h.n, true]);
     }
-    drawNames(x, items, s, italic, R);
+    drawNames(x, items, s, italic, R, namesId);
   }
   return shown;
 }
@@ -3050,7 +3051,7 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
   if (every && $(namesId).checked) { // contour heights: a label on every line inside the frame, turned along it
     const fs = Math.round(10 * s), boxes = [], R = nameRect(W, H);
     x.font = `${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center';
-    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(255,255,255,.85)'; x.fillStyle = '#000'; mapInk(x); // black heights on a white halo (no halo on Map)
+    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(255,255,255,.85)'; x.fillStyle = '#000'; mapInk(x, namesId); // black heights on a white halo (no halo on Map)
     for (const { rv, sp, off } of shown) {
       if (off || !rv.n) continue;
       const tw = x.measureText(rv.n).width;
@@ -3076,7 +3077,7 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
   } else if ($(namesId).checked) { // names turned along the river, skipping overlaps and rivers too short on screen
     const fs = Math.round(11 * s), boxes = [], R = nameRect(W, H), named = new Set();
     x.font = `italic ${fs}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center';
-    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = textColor; mapInk(x);
+    x.lineWidth = 3 * s; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = textColor; mapInk(x, namesId);
     // longest pieces first, so a river is named on its main channel
     const order = onePerName ? [...shown].sort((a, b2) => (b2.rv.km || 0) - (a.rv.km || 0)) : shown;
     for (const { rv, sp, off } of order) {
