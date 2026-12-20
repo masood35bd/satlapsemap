@@ -1119,10 +1119,10 @@ map.on('popupopen', e => addSuggest(e.popup));
 // District, Upazila, Union and Village share one row in pop-ups ("—" where one is missing); after addSuggest, which reads the separate rows
 const ADMIN_ROWS = [['District', 'Upazila'], ['Union', 'Village'], ['No of vent', 'Height of vent', 'Width of vent']]; // each group on one row
 const KHAL_ROWS = [['Name of Canal/Khal', 'Name in Bangla'], ['Offtake', 'Outfall'], ['Bed width (m)', 'Top width (m)'], ['Depth (m)', 'Side slope']]; // BWDB khal project only
-const KHAL_MORE = ['Length on map', 'Earth volume (m³)', 'Estimated cost (lakh Tk)', 'Type']; // its rows that wait behind "More"
-const PAIR_NAME = { 'No of vent': 'Vent, Size (H, W)', 'Name of Canal/Khal': 'Name of Canal/Khal', Offtake: 'Offtake / Outfall', 'Bed width (m)': 'Width Bed, Top (m)', 'Depth (m)': 'Depth (m) / Side slope' }; // a shorter name for a full group's row (else the names joined)
+const KHAL_MORE = ['Length on map', 'Type', 'Remarks', 'Layer']; // its rows that wait behind "More"
+const PAIR_NAME = { 'No of vent': 'Vent, Size (H, W)', 'Name of Canal/Khal': 'Name of Canal/Khal', Offtake: 'Offtake - Outfall', 'Bed width (m)': 'Width Bed, Top (m)', 'Depth (m)': 'Depth (m) ; Side slope' }; // a shorter name for a full group's row (else the names joined)
 const PAIR_FMT = { 'No of vent': v => `${v[0]}, (${v[1]}, ${v[2]})`, 'Name of Canal/Khal': v => v[1].startsWith('<span') ? v[0] : `${v[0]} (${v[1]})`,
-  Offtake: v => v.join(' / '), 'Depth (m)': v => v.join(' / ') }; // a full group's value, from its parts (HTML); else the parts joined with commas
+  Offtake: v => v.join(' - '), 'Depth (m)': v => v.join(' ; ') }; // a full group's value, from its parts (HTML); else the parts joined with commas
 map.on('popupopen', e => {
   const pc = e.popup.getElement() && e.popup.getElement().querySelector('.leaflet-popup-content'); if (!pc) return;
   let changed = false;
@@ -1163,7 +1163,7 @@ map.on('popupopen', e => {
     // Description rows (often long) wait behind "More" too
     for (const tr of tbl.querySelectorAll('tr')) if (/^description$/i.test(lab(tr))) tr.classList.add('morerow');
     // a row with no data: its value is "—" (or only "—" parts, as in "District / Upazila: — / —")
-    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.classList.contains('morerow') || tr.children[1].classList.contains('nd') || /^[\s—,()/]+$/.test(tr.children[1].textContent)));
+    const blank = [...tbl.querySelectorAll('tr')].filter(tr => tr.children.length === 2 && (tr.classList.contains('morerow') || tr.children[1].classList.contains('nd') || /^[\s—,();-]+$/.test(tr.children[1].textContent)));
     if (!blank.length || pc.querySelector('.pmore')) continue;
     blank.forEach(tr => tr.classList.add('blankrow')); tbl.classList.add('hideblank');
     const box = Object.assign(document.createElement('div'), { className: 'pmore' }), a = Object.assign(document.createElement('button'), { type: 'button', textContent: 'More' });
@@ -3016,10 +3016,10 @@ function workPopup(k, rv) {
   if (k === 'dredge') return layerPopup('Dredging & re-excavation', rv.n || K[0], { Type: typ, 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of River/Khal': rv.n, 'Length (chainage)': len },
     [['Polder', rv.pol], ...notes], layerFoot(extra[k].label));
   if (k === 'khal') return layerPopup('BWDB khal project', rv.n || K[0], { 'Name of Canal/Khal': rv.n, 'Name in Bangla': rv.nb, Offtake: rv.off, Outfall: rv.out, // shown joined (KHAL_ROWS)
-    'Length (chainage)': lenChain(+rv.lk || rv.km, rv.ch).replace('(Ch. ', '(Ch. km '), // the approved list's length; the line's own is "Length on map"
+    'Length (chainage)': lenChain(+rv.lk || rv.km, rv.ch).replace('(Ch. ', '(km '), // the approved list's length; the line's own is "Length on map"
     'Bed width (m)': rv.bw, 'Top width (m)': rv.tw, 'Depth (m)': rv.dp, 'Side slope': rv.ss, Zone: rv.zn,
     Division: rv.dv && (/ div/i.test(rv.dv) ? rv.dv.replace(/ Division/, ' div') : rv.dv + ' WD div'), District: rv.dt, Upazila: rv.up, 'Project/Scheme': projOf(rv), Status: rv.st },
-    [['Length on map', rv.lk && lenChain(rv.km)], ['Earth volume (m³)', rv.ev], ['Estimated cost (lakh Tk)', rv.ec], ['Type', K[0]], ...notes], layerFoot(extra[k].label));
+    [['Length on map', rv.lk && lenChain(rv.km)], ['Type', K[0]], ...notes], layerFoot(extra[k].label));
   return layerPopup('Irrigation canals & khals', rv.n || K[0], { Type: K[0], 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of Canal/Khal': rv.n,
     'Polder/Haor/Scheme area': rv.pol, 'Length (chainage)': len }, [['Work', rv.wt], ...notes], layerFoot(extra[k].label));
 }
@@ -3664,7 +3664,7 @@ const GH_COL = {
   jica: { name: 'n', status: 'st' },
   work: { name: 'n', 'name of canal/khal': 'n', 'name of river/khal': 'n', status: 'st', polder: 'pol', 'polder/haor': 'pol', 'polder/haor/scheme area': 'pol', work: 'wt', description: 'ds', remarks: 'rem' },
   khal: { name: 'n', 'name of canal/khal': 'n', 'project/scheme': 'prj', zone: 'zn', division: 'dv', district: 'dt', upazila: 'up', status: 'st', 'name in bangla': 'nb', 'bed width (m)': 'bw', 'top width (m)': 'tw', 'depth (m)': 'dp',
-    'side slope': 'ss', 'earth volume (m³)': 'ev', 'estimated cost (lakh tk)': 'ec', offtake: 'off', outfall: 'out', description: 'ds', remarks: 'rem' },
+    'side slope': 'ss', offtake: 'off', outfall: 'out', description: 'ds', remarks: 'rem' },
   major: { name: 'n', 'bwdb name': 'bwdb', 'biwta name': 'biwta', 'sob name': 'sob', offtake: 'off', outfall: 'out' },
   roads: { name: 'n', 'road type': 't', surface: 'sf', from: 'fr', to: 'to' },
   haor: { name: 'n', 'haor system': 'sys', area: 'km2', type: 'type' },
