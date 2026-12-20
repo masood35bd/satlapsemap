@@ -1119,7 +1119,7 @@ map.on('popupopen', e => addSuggest(e.popup));
 // District, Upazila, Union and Village share one row in pop-ups ("—" where one is missing); after addSuggest, which reads the separate rows
 const ADMIN_ROWS = [['District', 'Upazila'], ['Union', 'Village'], ['No of vent', 'Height of vent', 'Width of vent']]; // each group on one row
 const KHAL_ROWS = [['Name of Canal/Khal', 'Name in Bangla'], ['Offtake', 'Outfall'], ['Bed width (m)', 'Top width (m)'], ['Depth (m)', 'Side slope']]; // BWDB khal project only
-const KHAL_MORE = ['Length on map', 'Type', 'Remarks', 'Layer']; // its rows that wait behind "More"
+const KHAL_MORE = ['Project/Scheme', 'Length on map', 'Type', 'Remarks', 'Layer']; // its rows that wait behind "More"
 const PAIR_NAME = { 'No of vent': 'Vent, Size (H, W)', 'Name of Canal/Khal': 'Name of Canal/Khal', Offtake: 'Offtake - Outfall', 'Bed width (m)': 'Width Bed, Top (m)', 'Depth (m)': 'Depth (m) ; Side slope' }; // a shorter name for a full group's row (else the names joined)
 const PAIR_FMT = { 'No of vent': v => `${v[0]}, (${v[1]}, ${v[2]})`, 'Name of Canal/Khal': v => v[1].startsWith('<span') ? v[0] : `${v[0]} (${v[1]})`,
   Offtake: v => v.join(' - '), 'Depth (m)': v => v.join(' ; ') }; // a full group's value, from its parts (HTML); else the parts joined with commas
