@@ -578,6 +578,9 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <input type="checkbox" id="ov-jicaemb" hidden><input type="checkbox" id="jicaembnames" checked hidden>
     <div class="lrow"><label class="main" data-tip="<span style='color:#00e676'>■</span> Dredging<br><span style='color:#c6ff00'>■</span> Re-excavation<br><span style='color:#1de9b6'>■</span> Other river work"><input type="checkbox" id="ov-dredge"><span class="sw" style="background:#00e676;height:3px"></span>Dredging &amp; re-excavation</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="dredgenames" checked>N</label></span></div>
+    <!-- from "khal project\Rangpur Zone khal Excavation.kmz" (convert-khal-project.ps1) -->
+    <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Khal re-excavation (Rangpur zone)"><input type="checkbox" id="ov-khal"><span class="sw" style="background:#ff4081;height:3px"></span>BWDB khal project</label>
+      <span class="opts"><label data-tip="Show names"><input type="checkbox" id="khalnames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Regulator / sluice<br><span style='color:#ffffff'>■</span> Bridge<br><span style='color:#ffd740'>■</span> Culvert<br><span style='color:#b388ff'>■</span> Syphon / aqueduct<br><span style='color:#69f0ae'>■</span> Boat / fish pass<br><span style='color:#ff9100'>■</span> Other<br>Hollow = proposed"><input type="checkbox" id="ov-cstr"><span style="display:inline-block;width:9px;height:9px;background:#ff4081;border:1px solid #000;flex:0 0 auto"></span>Canal structures</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="cstrnames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#00e5ff'>■</span> Above 100m<br><span style='color:#2979ff'>■</span> 50m - 100m<br><span style='color:#7c4dff'>■</span> 25m - 50m<br><span style='color:#e040fb'>■</span> Below 25m<br><span style='color:#ffab00'>■</span> Canal<br><span style='color:#eeeeee'>■</span> Char (island), dotted"><input type="checkbox" id="ov-major"><span class="sw" style="background:linear-gradient(90deg,#00e5ff,#2979ff,#7c4dff,#e040fb);height:3px"></span>BD_Rivers</label>
@@ -1236,7 +1239,7 @@ function sugPopup(id, s) {
 //   reply, at, feats: [{ n: name, g: 'pt' | 'ln' | 'pg', c: [[[lat, lon], ...], ...] (parts or rings), a: { attribute: value } }] }
 // Senders see their own records (and can withdraw pending ones); only the site owner sees all of them (button on the map).
 const CON_LAYERS = ['BWDB structures', 'BWDB river training works', 'BWDB WL stations', 'Haor boundaries', 'Coastal polders',
-  'Irrigation canals & khals', 'Embankment', 'Dredging & re-excavation', 'Canal structures', 'BD_Rivers', 'BD_Roads'];
+  'Irrigation canals & khals', 'Embankment', 'Dredging & re-excavation', 'BWDB khal project', 'Canal structures', 'BD_Rivers', 'BD_Roads'];
 // attributes asked for each item sent from My placemarks, by layer (the layer's pop-up fields)
 // attributes by layer, from the Google Sheet "Contribution attribute lists": [name, note]. They set the layers' pop-ups on the map,
 // the items asked for in "5. Contribute to map layers" (notes as hover tips) and the order of the review pop-up.
@@ -1255,6 +1258,8 @@ const LAYER_ATTRS = {
     ['Construction year', 'Year the work was completed'], ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'], ['District'], ['Upazila'],
     ['Status', 'Existing / New / Proposed / Under construction'], ['Polder/Haor', 'Polder/Haor name'], ['Length (chainage)', 'Length with its chainage, e.g. 12.5 km (Ch. 0.00 – 12.50 km)'],
     ['Crest level (m PWD)', 'Design crest level'], ['Crest width (m)'], ['Side slope (R/S, C/S)', 'Riverside and countryside slopes, e.g. 1:3 / 1:2'], ['Design/Drawing No.']],
+  'BWDB khal project': [['Name of Canal/Khal'], ['Project/Scheme', 'Project name and number'], ['Zone', 'BWDB zone'], ['Division', 'BWDB division'], ['District'], ['Upazila'],
+    ['Status', 'Existing / New / Proposed / Under construction'], ['Length (chainage)', 'Length with its chainage, e.g. 8.2 km (Ch. 3.00 – 11.20 km)']],
   'Dredging & re-excavation': [['Type', 'Dredging/Re-excavation'], ['Project/Scheme', 'Project name and number'], ['Construction year', 'Year the work was completed'],
     ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'],
     ['Name of River/Khal'], ['Length (chainage)', 'Length with its chainage, e.g. 8.2 km (Ch. 3.00 – 11.20 km)'], ['Bed width (m)', 'Design bottom width'],
@@ -1285,6 +1290,7 @@ const CON_CHOICES = {
   'BWDB river training works': { Type: ['Revetment / bank protection', 'Town protection', 'Hard point', 'Spur', 'Groyne', 'Crossbar', 'Closure dam'], Status: STATUS4, Bank: ['Left', 'Right'] },
   'Embankment': { Type: ['Embankment', 'Dyke', 'Flood embankment', 'Coastal embankment', 'BRE', 'Submersible embankment'], Status: STATUS4 },
   'Dredging & re-excavation': { Type: ['Dredging', 'Re-excavation'], Status: STATUS4 },
+  'BWDB khal project': { Status: STATUS4 },
   'Irrigation canals & khals': { Type: ['Main canal', 'Secondary canal', 'Tertiary canal', 'Field canal', 'Khal', 'Channel'], Status: STATUS4 },
   'Canal structures': { Type: ['Bridge', 'Culvert', 'Regulator', 'Syphon', 'Aqueduct', 'Boat pass', 'Escape', 'Sluice', 'Inlet', 'Outlet', 'Pump house'],
     Status: ['Existing', 'New', 'Proposed'], 'Gate Type': ['Vertical lift', 'Flap', 'Fall board', 'None'] } };
@@ -2678,6 +2684,7 @@ const extra = {
   emb: { file: 'embankments.js', global: 'EMBANKMENTS', label: 'Embankment', data: [], loading: null },
   bankp: { file: 'bank-protection.js', global: 'BANK_PROTECTION', label: 'Bank protection', data: [], loading: null },
   dredge: { file: 'dredging.js', global: 'DREDGING', label: 'Dredging & re-excavation', data: [], loading: null },
+  khal: { file: 'khal-project.js', global: 'KHAL_PROJECT', label: 'BWDB khal project', data: [], loading: null }, // by convert-khal-project.ps1
   cstr: { file: 'canal-structures.js', global: 'CANAL_STRUCTURES', label: 'Canal structures', data: [], loading: null },
   distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null },
   // not a map layer: names the upazila and district you are in (Near me box); from gis_upazila_bnd.kmz by convert-upazilas.pl
@@ -2698,7 +2705,7 @@ function ensureExtra(k) { // load a data file only when its layer is first switc
   if (d.data.length) return Promise.resolve(true);
   const got = data => { // prepare the loaded items for drawing
     d.data = data; if (k === 'haor' || k === 'haor81' || k === 'polder') d.data.forEach(prepHaor);
-    if (['river', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'contour'].includes(k)) d.data.forEach(prepRiver);
+    if (['river', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'contour'].includes(k)) d.data.forEach(prepRiver);
     if (typeof add !== 'undefined' && add.items.has(k)) addPut(k); // accepted contributions
     if (typeof fix !== 'undefined' && fix.map.size && FIX_KEYS.includes(k)) fixNames(k); // accepted corrections (new names)
     ovVersion++; return true;
@@ -2977,13 +2984,14 @@ const CANAL_KIND = { main: ['Main canal', '#0091ea', 2.4, 0], sec: ['Secondary c
 const EMB_KIND = { emb: ['Embankment', '#ea80fc', 2.2, 0], dyke: ['Dyke', '#ce93d8', 1.8, 0] };
 const BANK_KIND = { bank: ['Bank protection', '#ff3d3d', 2.6, 0], town: ['Town protection', '#ff6d00', 2.6, 0] }; // same red as the JICA revetments (one merged layer)
 const DREDGE_KIND = { dredge: ['Dredging', '#00e676', 2.6, 0], reexc: ['Re-excavation', '#c6ff00', 2.6, 0], river: ['Other river work', '#1de9b6', 2.2, 0] };
-const WORK_KINDS = { canal: CANAL_KIND, emb: EMB_KIND, bankp: BANK_KIND, dredge: DREDGE_KIND };
+const KHAL_KIND = { khal: ['Khal re-excavation', '#ff4081', 2.4, 0] }; // BWDB khal project
+const WORK_KINDS = { canal: CANAL_KIND, emb: EMB_KIND, bankp: BANK_KIND, dredge: DREDGE_KIND, khal: KHAL_KIND };
 const workKind = (k, rv) => WORK_KINDS[k][rv.k] || Object.values(WORK_KINDS[k])[0];
 const drawWorks = k => (x, proj, s, W, H, b) => {
   const z = map.getZoom();
   return drawLines(x, proj, s, W, H, b, extra[k].data, rv => workKind(k, rv)[1], rv => z >= workKind(k, rv)[3] ? workKind(k, rv)[2] : 0, k + 'names', '#ffffff', true);
 };
-const drawCanal = drawWorks('canal'), drawEmb = drawWorks('emb'), drawBankp = drawWorks('bankp'), drawDredge = drawWorks('dredge');
+const drawCanal = drawWorks('canal'), drawEmb = drawWorks('emb'), drawBankp = drawWorks('bankp'), drawDredge = drawWorks('dredge'), drawKhal = drawWorks('khal');
 // a layer's pop-up: its attributes from the sheet in order (blanks as "—"), then any other filled details, then the footer rows
 const lenChain = (km, ch) => [km ? Math.round(km * 1000).toLocaleString('en-US') + ' m' : '', ch ? '(Ch. ' + String(ch).replace(/\s*-\s*/, ' – ') + ')' : ''].filter(Boolean).join(' ');
 const projOf = rv => [rv.prj, rv.pno && 'no. ' + rv.pno].filter(Boolean).join(', ');
@@ -3001,6 +3009,8 @@ function workPopup(k, rv) {
     notes, layerFoot(extra[k].label));
   if (k === 'dredge') return layerPopup('Dredging & re-excavation', rv.n || K[0], { Type: typ, 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of River/Khal': rv.n, 'Length (chainage)': len },
     [['Polder', rv.pol], ...notes], layerFoot(extra[k].label));
+  if (k === 'khal') return layerPopup('BWDB khal project', rv.n || K[0], { 'Name of Canal/Khal': rv.n, 'Project/Scheme': projOf(rv), Zone: rv.zn, Division: rv.dv,
+    Status: rv.st, 'Length (chainage)': len }, [['Type', K[0]], ...notes], layerFoot(extra[k].label));
   return layerPopup('Irrigation canals & khals', rv.n || K[0], { Type: K[0], 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of Canal/Khal': rv.n,
     'Polder/Haor/Scheme area': rv.pol, 'Length (chainage)': len }, [['Work', rv.wt], ...notes], layerFoot(extra[k].label));
 }
@@ -3412,11 +3422,11 @@ const cstrLayer = new DataLayer({
     const d = nearPt(e, hits); return d && cstrPopup(d);
   },
 });
-const WORK_ORDER = ['canal', 'emb', 'dredge', 'bankp']; // bottom to top; the upper line's pop-up wins
+const WORK_ORDER = ['canal', 'emb', 'dredge', 'khal', 'bankp']; // bottom to top; the upper line's pop-up wins
 const workLayers = {};
 WORK_ORDER.forEach((k, i) => {
   workLayers[k] = new DataLayer({
-    pane: k, z: { canal: 437, emb: 438, dredge: 438, bankp: 439 }[k], draw: { canal: drawCanal, emb: drawEmb, dredge: drawDredge, bankp: drawBankp }[k], near: (e, hits) => nearRiver(e, hits),
+    pane: k, z: { canal: 437, emb: 438, dredge: 438, khal: 438, bankp: 439 }[k], draw: { canal: drawCanal, emb: drawEmb, dredge: drawDredge, khal: drawKhal, bankp: drawBankp }[k], near: (e, hits) => nearRiver(e, hits),
     pick: (e, hits) => { // points, JICA works and the work layers above this one show their own pop-up instead
       if ((map.hasLayer(wlLayer) && nearPt(e, wlLayer._hits)) || (map.hasLayer(bwdbLayer) && bwdbLayer._near(e)) || (map.hasLayer(cstrLayer) && nearPt(e, cstrLayer._hits))) return null;
       if ((map.hasLayer(jicaPtLayer) && nearPt(e, jicaPtLayer._hits)) || (map.hasLayer(jicaLayer) && nearRiver(e, jicaLayer._hits)) || (map.hasLayer(jicaEmbLayer) && nearRiver(e, jicaEmbLayer._hits))) return null;
@@ -3430,7 +3440,7 @@ const worksHit = e => (map.hasLayer(cstrLayer) && !!nearPt(e, cstrLayer._hits)) 
 // true when a JICA structure or work (or one of the works above) is under the click: other layers' pop-ups then give way
 const jicaHit = e => (map.hasLayer(jicaPtLayer) && !!nearPt(e, jicaPtLayer._hits)) || (map.hasLayer(jicaLayer) && !!nearRiver(e, jicaLayer._hits)) ||
   (map.hasLayer(jicaEmbLayer) && !!nearRiver(e, jicaEmbLayer._hits)) || worksHit(e);
-const EXTRA_KEYS = ['wl', 'haor', 'haor81', 'major', 'roads', 'polder', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'cstr', 'jicaemb', 'distn', 'contour'];
+const EXTRA_KEYS = ['wl', 'haor', 'haor81', 'major', 'roads', 'polder', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'cstr', 'jicaemb', 'distn', 'contour'];
 const extraLayer = { wl: wlLayer, haor: haorLayer, haor81: haor81Layer, river: riverLayer, major: majorLayer, roads: roadsLayer, polder: polderLayer, jica: jicaLayer, jicapt: jicaPtLayer,
   ...workLayers, cstr: cstrLayer, jicaemb: jicaEmbLayer, distn: distnLayer, contour: contourLayer };
 async function setExtra(k) {
@@ -3476,7 +3486,7 @@ const ensureLayerData = async () => { // before saving: make sure switched-on la
 const LSRC = [ // key, layer tick to switch on (null: none), how to read the items
   ['bwdb', 'ov-bwdb', 'pt'], ['wl', 'ov-wl', 'pt'], ['cstr', 'ov-cstr', 'pt'], ['jicapt', 'ov-jica', 'pt'],
   ['major', 'ov-major', 'ln'], ['roads', 'ov-roads', 'ln'], ['jica', 'ov-jica', 'ln'], ['canal', 'ov-canal', 'ln'], ['emb', 'ov-emb', 'ln'],
-  ['bankp', 'ov-jica', 'ln'], ['dredge', 'ov-dredge', 'ln'], ['haor81', 'ov-haor81', 'ar'], ['haor', 'ov-haor', 'ar'], ['polder', 'ov-polder', 'ar'],
+  ['bankp', 'ov-jica', 'ln'], ['dredge', 'ov-dredge', 'ln'], ['khal', 'ov-khal', 'ln'], ['haor81', 'ov-haor81', 'ar'], ['haor', 'ov-haor', 'ar'], ['polder', 'ov-polder', 'ar'],
   ['distn', 'ov-distn', 'nr'], ['upz', null, 'nr'],
 ];
 const lsNorm = s => String(s || '').toLowerCase().replace(/[\s\-_.,/()'"]+/g, ' ').trim();
@@ -3643,7 +3653,7 @@ const GH_COL = {
   cstr: { name: 2, type: 3, work: 4, status: 5, polder: 6, 'no of vent': 7, 'project/scheme': 8, description: 9, remarks: 10 },
   jicapt: { name: 2, type: 3, status: 4 },
   jica: { name: 'n', status: 'st' },
-  work: { name: 'n', 'name of canal/khal': 'n', 'name of river/khal': 'n', status: 'st', polder: 'pol', 'polder/haor': 'pol', 'polder/haor/scheme area': 'pol', work: 'wt', description: 'ds', remarks: 'rem' },
+  work: { name: 'n', 'name of canal/khal': 'n', 'name of river/khal': 'n', status: 'st', polder: 'pol', 'polder/haor': 'pol', 'polder/haor/scheme area': 'pol', work: 'wt', description: 'ds', remarks: 'rem', zone: 'zn', division: 'dv' },
   major: { name: 'n', 'bwdb name': 'bwdb', 'biwta name': 'biwta', 'sob name': 'sob', offtake: 'off', outfall: 'out' },
   roads: { name: 'n', 'road type': 't', surface: 'sf', from: 'fr', to: 'to' },
   haor: { name: 'n', 'haor system': 'sys', area: 'km2', type: 'type' },
@@ -3651,7 +3661,7 @@ const GH_COL = {
   polder: { name: 'n', place: 'pl', 'iwm id': 'iwm', area: 'km2', population: 'pop', 'cultivable area': 'cul', embankment: 'emb', regulators: 'reg', 'flushing inlets': 'fl',
     'drainage channels': 'dch', district: 'dist', upazila: 'upz', scheme: 'sch', zone: 'zone', circle: 'circ', division: 'div', 'sub-division': 'sub',
     'o&m zone': 'zone', 'o&m circle': 'circ', 'o&m division': 'div', 'o&m sub-division': 'sub' } }; // o&m: corrections sent before the rename
-const ghCol = (k, field) => (GH_COL[['canal', 'emb', 'bankp', 'dredge'].includes(k) ? 'work' : k] || {})[String(field).trim().toLowerCase()];
+const ghCol = (k, field) => (GH_COL[['canal', 'emb', 'bankp', 'dredge', 'khal'].includes(k) ? 'work' : k] || {})[String(field).trim().toLowerCase()];
 const ghVal = (k, field, v) => { v = String(v ?? '').trim(); if (/^name$/i.test(field) && k === 'polder') v = v.replace(/^polder\s+/i, '');
   if (/^(height|width|diameter) of vent$|^invert level$|^area$|^embankment( length)?$|^design crest level$|^cultivable area$|^drainage channels$|^population$/i.test(field))
     v = v.replace(/\s*(m PWD|km²|km2|km|ha|m)$/i, '').replace(/^(\d{1,3}(,\d{3})+)$/, s => s.replace(/,/g, '')); return v; };
@@ -3701,9 +3711,9 @@ async function ghNote(run, msg) {
 // (everyone reads them, only the owner writes), and the page puts the new value in the item's pop-up (a new name also on the
 // map, in saved maps and in the search box). The owner sees every suggestion in "5. Contribute to map layers" with ✓ Accept.
 var fix = { list: {}, map: new Map(), off: null };
-const FIX_KEYS = ['bwdb', 'wl', 'cstr', 'jicapt', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'haor81', 'haor', 'polder'];
+const FIX_KEYS = ['bwdb', 'wl', 'cstr', 'jicapt', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'haor81', 'haor', 'polder'];
 const FIX_LAYER = { 'BWDB structures': ['bwdb'], 'BWDB WL stations': ['wl'], 'Canal structures': ['cstr'], 'BWDB river training works': ['jica', 'jicapt', 'bankp'],
-  Embankment: ['emb', 'jica'], 'Irrigation canals & khals': ['canal'], 'Dredging & re-excavation': ['dredge'], BD_Rivers: ['major'], BD_Roads: ['roads'],
+  Embankment: ['emb', 'jica'], 'Irrigation canals & khals': ['canal'], 'Dredging & re-excavation': ['dredge'], 'BWDB khal project': ['khal'], BD_Rivers: ['major'], BD_Roads: ['roads'],
   'Coastal polders': ['polder'], 'Haor boundaries': ['haor81', 'haor'], '52+29 Haor': ['haor81'], '373 Haor': ['haor'] };
 const FIX_AREA = ['haor81', 'haor', 'polder'];
 const fixData = k => k === 'bwdb' ? bwdbData : extra[k] ? extra[k].data : [];
@@ -3713,7 +3723,7 @@ const nameSet = (k, it, v) => { if (Array.isArray(it)) it[2] = v; else it.n = k 
 // the pop-ups show the corrected values (the original pop-up functions, wrapped)
 const POP0 = { bwdb: bwdbPopup, wl: wlPopup, cstr: cstrPopup, jicapt: jicaPtPopup, major: majorPopup, roads: roadPopup, jica: jicaPopup,
   haor: haorPopup, haor81: haor81Popup, polder: polderPopup, work: workPopup };
-const popOf = (k, it) => ['canal', 'emb', 'bankp', 'dredge'].includes(k) ? POP0.work(k, it) : POP0[k](it);
+const popOf = (k, it) => ['canal', 'emb', 'bankp', 'dredge', 'khal'].includes(k) ? POP0.work(k, it) : POP0[k](it);
 function fixHtml(html, k, it) {
   const f = fix.map.get(k + '|' + fkOf(it)), ad = it && it._add; if ((!f && !ad) || typeof html !== 'string') return html;
   const t = document.createElement('template'); t.innerHTML = html;
@@ -3845,7 +3855,7 @@ async function fixAccept(id, s, msg) {
 var add = { list: {}, byCid: new Map(), items: new Map(), off: null };
 const ADD_KEY = { 'BWDB structures': { pt: 'bwdb' }, 'BWDB river training works': { pt: 'jicapt', ln: 'jica', pg: 'jica' }, 'BWDB WL stations': { pt: 'wl' },
   'Haor boundaries': { pg: 'haor' }, 'Coastal polders': { pg: 'polder' }, 'Irrigation canals & khals': { ln: 'canal', pg: 'canal' }, Embankment: { ln: 'emb', pg: 'emb' },
-  'Dredging & re-excavation': { ln: 'dredge', pg: 'dredge' }, 'Canal structures': { pt: 'cstr' }, BD_Rivers: { ln: 'major', pg: 'major' }, BD_Roads: { ln: 'roads', pg: 'roads' } };
+  'Dredging & re-excavation': { ln: 'dredge', pg: 'dredge' }, 'BWDB khal project': { ln: 'khal', pg: 'khal' }, 'Canal structures': { pt: 'cstr' }, BD_Rivers: { ln: 'major', pg: 'major' }, BD_Roads: { ln: 'roads', pg: 'roads' } };
 const addKeyOf = (layer, f) => f && f.c && f.c.length && (ADD_KEY[layer] || {})[f.g];
 function addAttrs(layer, a) { // the item's attributes under the layer's own names: { label: value }
   const O = CON_ORDERS[layer], out = {};
@@ -5130,7 +5140,7 @@ function legendItems(u) {
     if (u.jicaemb.some(s => s.rv.st !== 'Proposed')) it.push({ t: 'Embankment', sym: 'line', c: EMB_KIND.emb[1] });
     if (u.jicaemb.some(s => s.rv.st === 'Proposed')) it.push({ t: 'Embankment (proposed)', sym: 'line', c: EMB_KIND.emb[1], dash: true });
   }
-  workRows('emb'); workRows('dredge');
+  workRows('emb'); workRows('dredge'); workRows('khal');
   if (has(u.cstr)) for (const [, t, c] of [...CSTR_GROUPS, CSTR_OTHER]) {
     const of = u.cstr.filter(p => cstrGroup(p[2][3])[1] === t);
     if (of.some(p => p[2][5] !== 'Proposed')) it.push({ t, sym: 'sq', c });
