@@ -3016,7 +3016,7 @@ function workPopup(k, rv) {
   if (k === 'dredge') return layerPopup('Dredging & re-excavation', rv.n || K[0], { Type: typ, 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of River/Khal': rv.n, 'Length (chainage)': len },
     [['Polder', rv.pol], ...notes], layerFoot(extra[k].label));
   if (k === 'khal') return layerPopup('BWDB khal project', rv.n || K[0], { 'Name of Canal/Khal': rv.n, 'Name in Bangla': rv.nb, Offtake: rv.off, Outfall: rv.out, // shown joined (KHAL_ROWS)
-    'Length (chainage)': lenChain(+rv.lk || rv.km, rv.ch).replace('(Ch. ', '(km '), // the approved list's length; the line's own is "Length on map"
+    'Length (chainage)': lenChain(+rv.lk || rv.km, rv.ch).replace('(Ch. ', '(km ').replace(/(\d)-(\d)/g, '$1 – $2'), // the approved list's length; the line's own is "Length on map"
     'Bed width (m)': rv.bw, 'Top width (m)': rv.tw, 'Depth (m)': rv.dp, 'Side slope': rv.ss, Zone: rv.zn,
     Division: rv.dv && (/ div/i.test(rv.dv) ? rv.dv.replace(/ Division/, ' div') : rv.dv + ' WD div'), District: rv.dt, Upazila: rv.up, 'Project/Scheme': projOf(rv), Status: rv.st },
     [[rv.k === 'beel' ? 'Outline on map' : 'Length on map', rv.lk && lenChain(rv.km)], ['Type', K[0]], ...notes], layerFoot(extra[k].label));
