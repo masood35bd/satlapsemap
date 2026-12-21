@@ -578,8 +578,8 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <input type="checkbox" id="ov-jicaemb" hidden><input type="checkbox" id="jicaembnames" checked hidden>
     <div class="lrow"><label class="main" data-tip="<span style='color:#00e676'>■</span> Dredging<br><span style='color:#c6ff00'>■</span> Re-excavation<br><span style='color:#1de9b6'>■</span> Other river work"><input type="checkbox" id="ov-dredge"><span class="sw" style="background:#00e676;height:3px"></span>Dredging &amp; re-excavation</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="dredgenames" checked>N</label></span></div>
-    <!-- from the Rangpur, Rajshahi and South West zone KMZ files in "khal project" (convert-khal-project.ps1) -->
-    <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Khal and beel re-excavation (Rangpur, Rajshahi and Faridpur zones)<br>Dashed = not in the approved list"><input type="checkbox" id="ov-khal"><span class="sw" style="background:#ff4081;height:3px"></span>BWDB khal project</label>
+    <!-- from the Rangpur, Rajshahi, South West, Khulna and Barishal zone KMZ files in "khal project" (convert-khal-project.ps1) -->
+    <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Khal, beel and baor re-excavation (Rangpur, Rajshahi, Faridpur, Khulna and Barishal zones)<br>Dashed = not in the approved list"><input type="checkbox" id="ov-khal"><span class="sw" style="background:#ff4081;height:3px"></span>BWDB khal project</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="khalnames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Regulator / sluice<br><span style='color:#ffffff'>■</span> Bridge<br><span style='color:#ffd740'>■</span> Culvert<br><span style='color:#b388ff'>■</span> Syphon / aqueduct<br><span style='color:#69f0ae'>■</span> Boat / fish pass<br><span style='color:#ff9100'>■</span> Other<br>Hollow = proposed"><input type="checkbox" id="ov-cstr"><span style="display:inline-block;width:9px;height:9px;background:#ff4081;border:1px solid #000;flex:0 0 auto"></span>Canal structures</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="cstrnames" checked>N</label></span></div>
@@ -2990,7 +2990,7 @@ const CANAL_KIND = { main: ['Main canal', '#0091ea', 2.4, 0], sec: ['Secondary c
 const EMB_KIND = { emb: ['Embankment', '#ea80fc', 2.2, 0], dyke: ['Dyke', '#ce93d8', 1.8, 0] };
 const BANK_KIND = { bank: ['Bank protection', '#ff3d3d', 2.6, 0], town: ['Town protection', '#ff6d00', 2.6, 0] }; // same red as the JICA revetments (one merged layer)
 const DREDGE_KIND = { dredge: ['Dredging', '#00e676', 2.6, 0], reexc: ['Re-excavation', '#c6ff00', 2.6, 0], river: ['Other river work', '#1de9b6', 2.2, 0] };
-const KHAL_KIND = { khal: ['Khal re-excavation', '#ff4081', 2.4, 0], beel: ['Beel re-excavation', '#ff4081', 2.4, 0], reservoir: ['Reservoir re-excavation', '#ff4081', 2.4, 0] }; // BWDB khal project
+const KHAL_KIND = { khal: ['Khal re-excavation', '#ff4081', 2.4, 0], beel: ['Beel re-excavation', '#ff4081', 2.4, 0], baor: ['Baor re-excavation', '#ff4081', 2.4, 0], reservoir: ['Reservoir re-excavation', '#ff4081', 2.4, 0] }; // BWDB khal project
 const WORK_KINDS = { canal: CANAL_KIND, emb: EMB_KIND, bankp: BANK_KIND, dredge: DREDGE_KIND, khal: KHAL_KIND };
 const workKind = (k, rv) => WORK_KINDS[k][rv.k] || Object.values(WORK_KINDS[k])[0];
 const drawWorks = k => (x, proj, s, W, H, b) => {
