@@ -2990,7 +2990,7 @@ const CANAL_KIND = { main: ['Main canal', '#0091ea', 2.4, 0], sec: ['Secondary c
 const EMB_KIND = { emb: ['Embankment', '#ea80fc', 2.2, 0], dyke: ['Dyke', '#ce93d8', 1.8, 0] };
 const BANK_KIND = { bank: ['Bank protection', '#ff3d3d', 2.6, 0], town: ['Town protection', '#ff6d00', 2.6, 0] }; // same red as the JICA revetments (one merged layer)
 const DREDGE_KIND = { dredge: ['Dredging', '#00e676', 2.6, 0], reexc: ['Re-excavation', '#c6ff00', 2.6, 0], river: ['Other river work', '#1de9b6', 2.2, 0] };
-const KHAL_KIND = { khal: ['Khal re-excavation', '#ff4081', 2.4, 0], beel: ['Beel re-excavation', '#ff4081', 2.4, 0] }; // BWDB khal project
+const KHAL_KIND = { khal: ['Khal re-excavation', '#ff4081', 2.4, 0], beel: ['Beel re-excavation', '#ff4081', 2.4, 0], reservoir: ['Reservoir re-excavation', '#ff4081', 2.4, 0] }; // BWDB khal project
 const WORK_KINDS = { canal: CANAL_KIND, emb: EMB_KIND, bankp: BANK_KIND, dredge: DREDGE_KIND, khal: KHAL_KIND };
 const workKind = (k, rv) => WORK_KINDS[k][rv.k] || Object.values(WORK_KINDS[k])[0];
 const drawWorks = k => (x, proj, s, W, H, b) => {
@@ -3019,7 +3019,7 @@ function workPopup(k, rv) {
     'Length (chainage)': lenChain(+rv.lk || rv.km, rv.ch).replace('(Ch. ', '(km ').replace(/(\d)-(\d)/g, '$1 – $2'), // the approved list's length; the line's own is "Length on map"
     'Bed width (m)': rv.bw, 'Top width (m)': rv.tw, 'Depth (m)': rv.dp, 'Side slope': rv.ss, Zone: rv.zn,
     Division: rv.dv && (/ div/i.test(rv.dv) ? rv.dv.replace(/ Division/, ' div') : rv.dv + ' WD div'), District: rv.dt, Upazila: rv.up, 'Project/Scheme': projOf(rv), Status: rv.st },
-    [[rv.k === 'beel' ? 'Outline on map' : 'Length on map', rv.lk && lenChain(rv.km)], ['Type', K[0]], ...notes], layerFoot(extra[k].label));
+    [[rv.k !== 'khal' ? 'Outline on map' : 'Length on map', rv.lk && lenChain(rv.km)], ['Type', K[0]], ...notes], layerFoot(extra[k].label));
   return layerPopup('Irrigation canals & khals', rv.n || K[0], { Type: K[0], 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of Canal/Khal': rv.n,
     'Polder/Haor/Scheme area': rv.pol, 'Length (chainage)': len }, [['Work', rv.wt], ...notes], layerFoot(extra[k].label));
 }
