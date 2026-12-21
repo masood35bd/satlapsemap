@@ -579,7 +579,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <div class="lrow"><label class="main" data-tip="<span style='color:#00e676'>■</span> Dredging<br><span style='color:#c6ff00'>■</span> Re-excavation<br><span style='color:#1de9b6'>■</span> Other river work"><input type="checkbox" id="ov-dredge"><span class="sw" style="background:#00e676;height:3px"></span>Dredging &amp; re-excavation</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="dredgenames" checked>N</label></span></div>
     <!-- from the Rangpur, Rajshahi and South West zone KMZ files in "khal project" (convert-khal-project.ps1) -->
-    <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Khal and beel re-excavation (Rangpur, Rajshahi and Faridpur zones)<br>Dotted = part of the same river / khal, not approved"><input type="checkbox" id="ov-khal"><span class="sw" style="background:#ff4081;height:3px"></span>BWDB khal project</label>
+    <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Khal and beel re-excavation (Rangpur, Rajshahi and Faridpur zones)<br>Dashed = not in the approved list"><input type="checkbox" id="ov-khal"><span class="sw" style="background:#ff4081;height:3px"></span>BWDB khal project</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="khalnames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff4081'>■</span> Regulator / sluice<br><span style='color:#ffffff'>■</span> Bridge<br><span style='color:#ffd740'>■</span> Culvert<br><span style='color:#b388ff'>■</span> Syphon / aqueduct<br><span style='color:#69f0ae'>■</span> Boat / fish pass<br><span style='color:#ff9100'>■</span> Other<br>Hollow = proposed"><input type="checkbox" id="ov-cstr"><span style="display:inline-block;width:9px;height:9px;background:#ff4081;border:1px solid #000;flex:0 0 auto"></span>Canal structures</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="cstrnames" checked>N</label></span></div>
@@ -3059,21 +3059,21 @@ function drawLines(x, proj, s, W, H, b, list, color, widthOf, namesId, textColor
     const dotted = rv.w === 'Char', prop = rv.st === 'Proposed'; // dotted chars, dashed proposed works
     const [pw, pd] = lineLook(x, typeof color === 'function' ? color(rv) : color, dotted || prop, lw * s, dotted ? [2 * s, 3 * s] : prop ? [6 * s, 4 * s] : [], lk);
     x.lineWidth = pw; x.setLineDash(pd);
-    const dots = rv.na && new Path2D(); // khal project: pieces outside the approved list (rv.na) are dotted
+    const dashes = rv.na && new Path2D(); // khal project: pieces outside the approved list (rv.na) are dashed
     x.beginPath();
     rv.p.forEach((p, k) => {
       if (!boxInView(rv.pb[k], b)) return;
-      const pts = [], to = dots && rv.na.includes(k) ? dots : x;
+      const pts = [], to = dashes && rv.na.includes(k) ? dashes : x;
       for (let i = 0; i < p.length; i += 2) { const q = proj([p[i], p[i + 1]]); pts.push(q.x, q.y); i ? to.lineTo(q.x, q.y) : to.moveTo(q.x, q.y); }
       sp.push(pts);
     });
-    const offOf = na => rowOff(x, { [lk]: [{ rv: rv.na ? { ...rv, na } : rv }] }); // the dotted part has its own legend row
-    const offLine = offOf(undefined), offDots = dots ? offOf(rv.p.map((p, k) => k)) : true;
-    const off = dots && rv.na.length === rv.p.length ? offDots : offLine && offDots;
+    const offOf = na => rowOff(x, { [lk]: [{ rv: rv.na ? { ...rv, na } : rv }] }); // the dashed part has its own legend row
+    const offLine = offOf(undefined), offDash = dashes ? offOf(rv.p.map((p, k) => k)) : true;
+    const off = dashes && rv.na.length === rv.p.length ? offDash : offLine && offDash;
     if (!offLine) x.stroke();
-    if (!offDots) {
-      const [dw, dd] = lineLook(x, typeof color === 'function' ? color(rv) : color, true, lw * s, LINE_DASH.dot(lw * s), lk);
-      x.lineWidth = dw; x.setLineDash(dd); x.stroke(dots);
+    if (!offDash) {
+      const [dw, dd] = lineLook(x, typeof color === 'function' ? color(rv) : color, true, lw * s, [6 * s, 4 * s], lk);
+      x.lineWidth = dw; x.setLineDash(dd); x.stroke(dashes);
     }
     if (sp.length) shown.push({ rv, sp, off });
   }
@@ -5122,7 +5122,7 @@ function legendItems(u) {
   const workRows = k => { if (has(u[k])) for (const [kk, [t, c]] of Object.entries(WORK_KINDS[k])) { // each kind shown; proposed ones get their own dashed row
     const of = u[k].filter(s => workKind(k, s.rv) === WORK_KINDS[k][kk]);
     if (of.some(s => s.rv.st !== 'Proposed' && !(s.rv.na && s.rv.na.length === s.rv.p.length))) it.push({ t, sym: 'line', c });
-    if (of.some(s => s.rv.na)) it.push({ t: t + ' (part not approved)', sym: 'line', c, dot: true });
+    if (of.some(s => s.rv.na)) it.push({ t: t + ' (not approved)', sym: 'line', c, dash: true });
     if (of.some(s => s.rv.st === 'Proposed')) it.push({ t: t + ' (proposed)', sym: 'line', c, dash: true });
   } };
   if (has(u.bwdb)) {
