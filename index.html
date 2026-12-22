@@ -1270,7 +1270,7 @@ const LAYER_ATTRS = {
     ['Bed width (m)', 'Average bed width'], ['Top width (m)', 'Average top width'], ['Depth (m)', 'Average depth'], ['Side slope', 'e.g. 1:1.5'], ['Zone', 'BWDB zone'], ['Division', 'BWDB division'], ['District'], ['Upazila'],
     ['Project/Scheme', 'Project name and number'], ['Status', 'Existing / New / Proposed / Under construction']],
   'Teesta Extension': [['Bangla Name'], ['Status'], ['River code'], ['Length on map'], ['Total length (km)'], ['Proposed excavation (km)'], ['Average width (m)'], ['Average depth (m)'],
-    ['Earth volume (lakh m³)'], ['Estimated cost (lakh Tk)'], ['Linked irrigation canal'], ['Water retention capacity (lakh m³)'], ['Proposed retention structures'], ['Retention cost (lakh Tk)'],
+    ['Linked irrigation canal'], ['Water retention capacity (lakh m³)'], ['Proposed retention structures'], ['Retention cost (lakh Tk)'],
     ['Structure under construction'], ['Irrigable area (ha)'], ['Remarks']],
   'Dredging & re-excavation': [['Type', 'Dredging/Re-excavation'], ['Project/Scheme', 'Project name and number'], ['Construction year', 'Year the work was completed'],
     ['Zone', 'BWDB zone'], ['Circle', 'BWDB O&M circle'], ['Division', 'BWDB O&M division'], ['District'], ['Upazila'], ['Status', 'Existing / New / Proposed / Under construction'],
@@ -3030,7 +3030,7 @@ function workPopup(k, rv) {
     Division: rv.dv && (/ div/i.test(rv.dv) ? rv.dv.replace(/ Division/, ' div') : rv.dv + ' WD div'), District: rv.dt, Upazila: rv.up, 'Project/Scheme': projOf(rv), Status: rv.st },
     [[rv.k !== 'khal' ? 'Outline on map' : 'Length on map', rv.lk && lenChain(rv.km)], ['Type', K[0]], ...notes], layerFoot(extra[k].label));
   if (k === 'teesta') return layerPopup('Teesta Extension', rv.n || K[0], { 'Bangla Name': rv.nb, Status: K[0], 'River code': rv.rc, 'Length on map': lenChain(rv.km),
-    'Total length (km)': rv.tl, 'Proposed excavation (km)': rv.pl, 'Average width (m)': rv.aw, 'Average depth (m)': rv.ad, 'Earth volume (lakh m³)': rv.ev, 'Estimated cost (lakh Tk)': rv.ec, // slide 9
+    'Total length (km)': rv.tl, 'Proposed excavation (km)': rv.pl, 'Average width (m)': rv.aw, 'Average depth (m)': rv.ad, // slide 9 (its earth volume and cost are not shown)
     'Linked irrigation canal': rv.ic, 'Water retention capacity (lakh m³)': rv.cap, 'Proposed retention structures': rv.ns, 'Retention cost (lakh Tk)': rv.rcost, // slide 12
     'Structure under construction': rv.sl, 'Irrigable area (ha)': rv.ia, Remarks: rv.rem }, [], layerFoot(extra[k].label)); // slide 10
   return layerPopup('Irrigation canals & khals', rv.n || K[0], { Type: K[0], 'Project/Scheme': projOf(rv), Status: rv.st, 'Name of Canal/Khal': rv.n,
