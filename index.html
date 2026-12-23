@@ -569,6 +569,9 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <label data-tip="Haor Masterplan"><input type="checkbox" id="ov-haor"><span class="sq"></span>373 Haor</label></div>
     <div class="lrow"><label class="main"><input type="checkbox" id="ov-polder"><span class="sq" style="background:rgba(255,152,0,.3);border-color:#ff9800"></span>Coastal polders</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="poldernames" checked>N</label><label data-tip="Transparent (outline only)"><input type="checkbox" id="polderclear">T</label></span></div>
+    <!-- from Data\Data_Unesco_IHE waterbodies2010.shp (convert-waterbodies.pl) -->
+    <div class="lrow"><label class="main" data-tip="Beels and other waterbodies in 2010<br>(Rajshahi, Naogaon and Nawabganj districts)"><input type="checkbox" id="ov-wbody"><span class="sq" style="background:rgba(0,184,212,.35);border-color:#00b8d4"></span>Waterbodies 2010</label>
+      <span class="opts"><label data-tip="Show names"><input type="checkbox" id="wbodynames" checked>N</label><label data-tip="Transparent (outline only)"><input type="checkbox" id="wbodyclear">T</label></span></div>
     <!-- from the gis_base / gis_new line and point KMZ files in "Selected kmz" (convert-canal-works.ps1) -->
     <div class="lrow"><label class="main" data-tip="<span style='color:#0091ea'>■</span> Main canal<br><span style='color:#00b0ff'>■</span> Secondary canal<br><span style='color:#40c4ff'>■</span> Tertiary canal (zoom 9+)<br><span style='color:#80d8ff'>■</span> Field canal (zoom 10+)<br><span style='color:#64ffda'>■</span> Khal (zoom 9+)<br>Dashed = proposed"><input type="checkbox" id="ov-canal"><span class="sw" style="background:linear-gradient(90deg,#0091ea,#40c4ff,#64ffda);height:3px"></span>Irrigation canals &amp; khals</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="canalnames" checked>N</label></span></div>
@@ -2700,12 +2703,13 @@ const extra = {
   teesta: { file: 'teesta-extension.js', global: 'TEESTA_EXT', label: 'Teesta Extension', data: [], loading: null }, // by convert-teesta.ps1
   cstr: { file: 'canal-structures.js', global: 'CANAL_STRUCTURES', label: 'Canal structures', data: [], loading: null },
   distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null },
+  wbody: { file: 'waterbodies-2010.js', global: 'WATERBODIES_2010', label: 'Waterbodies 2010', data: [], loading: null }, // by convert-waterbodies.pl
   // not a map layer: names the upazila and district you are in (Near me box); from gis_upazila_bnd.kmz by convert-upazilas.pl
   upz: { file: 'upazilas.js', global: 'UPAZILAS', label: 'Upazila boundaries', data: [], loading: null }, // [name, [outline rings]], written beside the boundaries
   // the JICA embankment lines belong to the "Embankment" layer: same data as 'jica', drawn by their own (hidden) layer
   jicaemb: { alias: 'jica', label: 'Embankment', get data() { return extra.jica.data; } },
 };
-const RIVER_COLOR = '#3d8bfd', MAJOR_COLOR = '#00e5ff', POLDER_COLOR = '#ff9800', JICAPT_COLOR = '#ff6d00';
+const RIVER_COLOR = '#3d8bfd', MAJOR_COLOR = '#00e5ff', POLDER_COLOR = '#ff9800', WBODY_COLOR = '#00b8d4', JICAPT_COLOR = '#ff6d00';
 // embankment colour = the "Embankment" layer's, so the merged layer looks like one
 const JICA_KIND = { rev: ['#ff3d3d', 'Revetment / bank protection'], hp: ['#ffd600', 'Hard point / spur'], emb: ['#ea80fc', 'Embankment'] };
 // the haor sub-layers show only while the "Haor boundaries" group tick is on too
@@ -2717,7 +2721,7 @@ function ensureExtra(k) { // load a data file only when its layer is first switc
   const d = extra[k]; if (d.alias) return ensureExtra(d.alias); // shares another layer's data file
   if (d.data.length) return Promise.resolve(true);
   const got = data => { // prepare the loaded items for drawing
-    d.data = data; if (k === 'haor' || k === 'haor81' || k === 'polder') d.data.forEach(prepHaor);
+    d.data = data; if (k === 'haor' || k === 'haor81' || k === 'polder' || k === 'wbody') d.data.forEach(prepHaor);
     if (['river', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'contour'].includes(k)) d.data.forEach(prepRiver);
     if (typeof add !== 'undefined' && add.items.has(k)) addPut(k); // accepted contributions
     if (typeof fix !== 'undefined' && fix.map.size && FIX_KEYS.includes(k)) fixNames(k); // accepted corrections (new names)
@@ -2866,6 +2870,7 @@ const haorInView = (h, b) => h.b[0] <= b.getNorth() && h.b[2] >= b.getSouth() &&
 function drawHaor(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.haor.data, HAOR_COLOR, $('haorclear').checked ? 0 : 0.22, 'haornames', true, nameRect(W, H)); }
 const HAOR81_COLOR = { S: '#76ff03', J: '#ff4081' }; // Surma-Baulai 52 / JICA 29
 function drawHaor81(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.haor81.data, h => HAOR81_COLOR[h.g] || HAOR81_COLOR.S, $('haorclear').checked ? 0 : 0.22, 'haornames', true, nameRect(W, H)); } // same Show names / Transparent ticks as the 373 haors
+function drawWbody(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.wbody.data, WBODY_COLOR, $('wbodyclear').checked ? 0 : 0.3, 'wbodynames', true, nameRect(W, H)); }
 function drawPolder(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.polder.data, POLDER_COLOR, $('polderclear').checked ? 0 : 0.16, 'poldernames', false, nameRect(W, H)); }
 function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { // see-through areas with outlines; returns the areas drawn
   const shown = [], screen = new Map(); // area → [screen rings, screen box]
@@ -2899,7 +2904,7 @@ function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { //
       if (hidden(h)) continue;
       if (sb[2] - sb[0] <= 40 * s || sb[3] - sb[1] <= 12 * s) continue;
       const p = areaLabelPt(rings, sb, R, proj(h.lab), s);
-      if (p) items.push([p.x, p.y, h.n, true]);
+      if (p && h.n) items.push([p.x, p.y, h.n, true]);
     }
     drawNames(x, items, s, italic, R, namesId);
   }
@@ -3254,6 +3259,11 @@ function haor81Popup(h) {
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
   return `<b>${esc(h.n || 'Haor')}</b><table class="bwpop">${rows}</table>`;
 }
+function wbodyPopup(h) {
+  const rows = [['Area', h.km2 ? (h.km2 < 1 ? Math.round(h.km2 * 100 * 10) / 10 + ' ha' : h.km2 + ' km²') : ''], ['Connected', h.cn ? 'Yes' : 'No'], ['District', h.dt], ['Layer', extra.wbody.label]]
+    .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
+  return `<b>${esc(h.n || 'Waterbody')}</b><table class="bwpop">${rows}</table>`;
+}
 function polderPopup(h) {
   const n = v => v ? Number(v).toLocaleString('en-US') : '';
   const rows = [['Place', h.pl], ['IWM ID', h.iwm], ['Area', h.km2 ? h.km2 + ' km²' : ''], ['Population', n(h.pop)],
@@ -3354,6 +3364,15 @@ const polderLayer = new DataLayer({
     if (riverHit(e) || jicaHit(e)) return null;
     for (const l of [haorLayer, haor81Layer]) if (map.hasLayer(l) && l._hits.some(h => inHaor(h, e.latlng.lat, e.latlng.lng))) return null;
     const h = hits.find(h => inHaor(h, e.latlng.lat, e.latlng.lng)); return h && polderPopup(h);
+  },
+});
+const wbodyLayer = new DataLayer({
+  pane: 'wbody', z: 434, draw: drawWbody,
+  pick: (e, hits) => { // a click on a station, structure, river, work or haor shows that instead
+    if ((map.hasLayer(wlLayer) && nearPt(e, wlLayer._hits)) || (map.hasLayer(bwdbLayer) && bwdbLayer._near(e))) return null;
+    if (riverHit(e) || jicaHit(e)) return null;
+    for (const l of [haorLayer, haor81Layer]) if (map.hasLayer(l) && l._hits.some(h => inHaor(h, e.latlng.lat, e.latlng.lng))) return null;
+    const h = hits.findLast(h => inHaor(h, e.latlng.lat, e.latlng.lng)); return h && wbodyPopup(h); // the smallest (drawn on top)
   },
 });
 // district boundaries (dashed), with each district's name near the middle of its part inside the frame
@@ -3469,8 +3488,8 @@ const worksHit = e => (map.hasLayer(cstrLayer) && !!nearPt(e, cstrLayer._hits)) 
 // true when a JICA structure or work (or one of the works above) is under the click: other layers' pop-ups then give way
 const jicaHit = e => (map.hasLayer(jicaPtLayer) && !!nearPt(e, jicaPtLayer._hits)) || (map.hasLayer(jicaLayer) && !!nearRiver(e, jicaLayer._hits)) ||
   (map.hasLayer(jicaEmbLayer) && !!nearRiver(e, jicaEmbLayer._hits)) || worksHit(e);
-const EXTRA_KEYS = ['wl', 'haor', 'haor81', 'major', 'roads', 'polder', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'cstr', 'jicaemb', 'distn', 'contour'];
-const extraLayer = { wl: wlLayer, haor: haorLayer, haor81: haor81Layer, river: riverLayer, major: majorLayer, roads: roadsLayer, polder: polderLayer, jica: jicaLayer, jicapt: jicaPtLayer,
+const EXTRA_KEYS = ['wl', 'haor', 'haor81', 'major', 'roads', 'polder', 'wbody', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'cstr', 'jicaemb', 'distn', 'contour'];
+const extraLayer = { wl: wlLayer, haor: haorLayer, haor81: haor81Layer, river: riverLayer, major: majorLayer, roads: roadsLayer, polder: polderLayer, wbody: wbodyLayer, jica: jicaLayer, jicapt: jicaPtLayer,
   ...workLayers, cstr: cstrLayer, jicaemb: jicaEmbLayer, distn: distnLayer, contour: contourLayer };
 async function setExtra(k) {
   if (!layerOn(k)) { map.removeLayer(extraLayer[k]); return; }
@@ -3491,7 +3510,7 @@ for (const k of EXTRA_KEYS) {
   $(nm).onchange = () => { store(nm, $(nm).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
   setExtra(k);
 }
-for (const [id, k] of [['haorclear', 'haor'], ['polderclear', 'polder']]) { // transparent haor / polder areas
+for (const [id, k] of [['haorclear', 'haor'], ['polderclear', 'polder'], ['wbodyclear', 'wbody']]) { // transparent haor / polder areas
   $(id).checked = recall(id, false);
   $(id).onchange = () => { store(id, $(id).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
 }
@@ -3515,7 +3534,7 @@ const ensureLayerData = async () => { // before saving: make sure switched-on la
 const LSRC = [ // key, layer tick to switch on (null: none), how to read the items
   ['bwdb', 'ov-bwdb', 'pt'], ['wl', 'ov-wl', 'pt'], ['cstr', 'ov-cstr', 'pt'], ['jicapt', 'ov-jica', 'pt'],
   ['major', 'ov-major', 'ln'], ['roads', 'ov-roads', 'ln'], ['jica', 'ov-jica', 'ln'], ['canal', 'ov-canal', 'ln'], ['emb', 'ov-emb', 'ln'],
-  ['bankp', 'ov-jica', 'ln'], ['dredge', 'ov-dredge', 'ln'], ['khal', 'ov-khal', 'ln'], ['teesta', 'ov-teesta', 'ln'], ['haor81', 'ov-haor81', 'ar'], ['haor', 'ov-haor', 'ar'], ['polder', 'ov-polder', 'ar'],
+  ['bankp', 'ov-jica', 'ln'], ['dredge', 'ov-dredge', 'ln'], ['khal', 'ov-khal', 'ln'], ['teesta', 'ov-teesta', 'ln'], ['haor81', 'ov-haor81', 'ar'], ['haor', 'ov-haor', 'ar'], ['polder', 'ov-polder', 'ar'], ['wbody', 'ov-wbody', 'ar'],
   ['distn', 'ov-distn', 'nr'], ['upz', null, 'nr'],
 ];
 const lsNorm = s => String(s || '').toLowerCase().replace(/[\s\-_.,/()'"]+/g, ' ').trim();
@@ -3689,6 +3708,7 @@ const GH_COL = {
   roads: { name: 'n', 'road type': 't', surface: 'sf', from: 'fr', to: 'to' },
   haor: { name: 'n', 'haor system': 'sys', area: 'km2', type: 'type' },
   haor81: { name: 'n', 'bwdb division': 'div', 'embankment length': 'emb', 'design crest level': 'crest', 'embankment type': 'type' },
+  wbody: { name: 'n', district: 'dt' },
   polder: { name: 'n', place: 'pl', 'iwm id': 'iwm', area: 'km2', population: 'pop', 'cultivable area': 'cul', embankment: 'emb', regulators: 'reg', 'flushing inlets': 'fl',
     'drainage channels': 'dch', district: 'dist', upazila: 'upz', scheme: 'sch', zone: 'zone', circle: 'circ', division: 'div', 'sub-division': 'sub',
     'o&m zone': 'zone', 'o&m circle': 'circ', 'o&m division': 'div', 'o&m sub-division': 'sub' } }; // o&m: corrections sent before the rename
@@ -3742,18 +3762,18 @@ async function ghNote(run, msg) {
 // (everyone reads them, only the owner writes), and the page puts the new value in the item's pop-up (a new name also on the
 // map, in saved maps and in the search box). The owner sees every suggestion in "5. Contribute to map layers" with ✓ Accept.
 var fix = { list: {}, map: new Map(), off: null };
-const FIX_KEYS = ['bwdb', 'wl', 'cstr', 'jicapt', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'haor81', 'haor', 'polder'];
+const FIX_KEYS = ['bwdb', 'wl', 'cstr', 'jicapt', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'haor81', 'haor', 'polder', 'wbody'];
 const FIX_LAYER = { 'BWDB structures': ['bwdb'], 'BWDB WL stations': ['wl'], 'Canal structures': ['cstr'], 'BWDB river training works': ['jica', 'jicapt', 'bankp'],
   Embankment: ['emb', 'jica'], 'Irrigation canals & khals': ['canal'], 'Dredging & re-excavation': ['dredge'], 'BWDB khal project': ['khal'], 'Teesta Extension': ['teesta'], BD_Rivers: ['major'], BD_Roads: ['roads'],
-  'Coastal polders': ['polder'], 'Haor boundaries': ['haor81', 'haor'], '52+29 Haor': ['haor81'], '373 Haor': ['haor'] };
-const FIX_AREA = ['haor81', 'haor', 'polder'];
+  'Coastal polders': ['polder'], 'Waterbodies 2010': ['wbody'], 'Haor boundaries': ['haor81', 'haor'], '52+29 Haor': ['haor81'], '373 Haor': ['haor'] };
+const FIX_AREA = ['haor81', 'haor', 'polder', 'wbody'];
 const fixData = k => k === 'bwdb' ? bwdbData : extra[k] ? extra[k].data : [];
 const fkOf = it => Array.isArray(it) ? it[0] + ',' + it[1] : it.p && it.p[0] ? it.p[0][0] + ',' + it.p[0][1] + ',' + it.p[0].length : '';
 const nameGet = (k, it) => Array.isArray(it) ? it[2] : it.n;
 const nameSet = (k, it, v) => { if (Array.isArray(it)) it[2] = v; else it.n = k === 'polder' ? String(v).replace(/^polder\s+/i, '') : v; };
 // the pop-ups show the corrected values (the original pop-up functions, wrapped)
 const POP0 = { bwdb: bwdbPopup, wl: wlPopup, cstr: cstrPopup, jicapt: jicaPtPopup, major: majorPopup, roads: roadPopup, jica: jicaPopup,
-  haor: haorPopup, haor81: haor81Popup, polder: polderPopup, work: workPopup };
+  haor: haorPopup, haor81: haor81Popup, polder: polderPopup, wbody: wbodyPopup, work: workPopup };
 const popOf = (k, it) => ['canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta'].includes(k) ? POP0.work(k, it) : POP0[k](it);
 function fixHtml(html, k, it) {
   const f = fix.map.get(k + '|' + fkOf(it)), ad = it && it._add; if ((!f && !ad) || typeof html !== 'string') return html;
@@ -3793,7 +3813,7 @@ function fixHtml(html, k, it) {
 bwdbPopup = r => fixHtml(POP0.bwdb(r), 'bwdb', r); wlPopup = d => fixHtml(POP0.wl(d), 'wl', d); cstrPopup = d => fixHtml(POP0.cstr(d), 'cstr', d);
 jicaPtPopup = d => fixHtml(POP0.jicapt(d), 'jicapt', d); majorPopup = rv => fixHtml(POP0.major(rv), 'major', rv); roadPopup = rd => fixHtml(POP0.roads(rd), 'roads', rd);
 jicaPopup = rv => fixHtml(POP0.jica(rv), 'jica', rv); haorPopup = h => fixHtml(POP0.haor(h), 'haor', h); haor81Popup = h => fixHtml(POP0.haor81(h), 'haor81', h);
-polderPopup = h => fixHtml(POP0.polder(h), 'polder', h); workPopup = (k, rv) => fixHtml(POP0.work(k, rv), k, rv);
+polderPopup = h => fixHtml(POP0.polder(h), 'polder', h); wbodyPopup = h => fixHtml(POP0.wbody(h), 'wbody', h); workPopup = (k, rv) => fixHtml(POP0.work(k, rv), k, rv);
 // new names into the loaded data (and back, when a correction is undone); true when something changed
 function fixNames(k) {
   let ch = false;
@@ -4825,11 +4845,11 @@ $('kmlfile').onchange = async () => {
 let ovCache = {};
 const osmLayersOn = () => DRAW_ORDER.filter(k => subOn(k) && ov[k] && ov[k].feats && ov[k].feats.length);
 function overlayCanvas(g) {
-  const on = osmLayersOn(), bw = bwdbOn(), mk = marksOn(), wl = extraOn('wl'), ha = extraOn('haor'), h8 = extraOn('haor81'), rv = extraOn('river'), mj = extraOn('major'), rd = extraOn('roads'), po = extraOn('polder'), jw = extraOn('jica'), jp = extraOn('jicapt');
+  const on = osmLayersOn(), bw = bwdbOn(), mk = marksOn(), wl = extraOn('wl'), ha = extraOn('haor'), h8 = extraOn('haor81'), rv = extraOn('river'), mj = extraOn('major'), rd = extraOn('roads'), po = extraOn('polder'), wb = extraOn('wbody'), jw = extraOn('jica'), jp = extraOn('jicapt');
   const wk = WORK_ORDER.filter(extraOn), cs = extraOn('cstr'), je = extraOn('jicaemb'); // canal / embankment / bank protection / dredging lines, canal structures, JICA embankments
   const dn = extraOn('distn'), ct = extraOn('contour');
-  if (!on.length && !bw && !mk && !wl && !ha && !h8 && !rv && !mj && !rd && !po && !jw && !jp && !wk.length && !cs && !je && !dn && !ct) return null;
-  const key = [ovVersion, dn, ct, on.join(), bw, mk, wl, ha, h8, rv, mj, rd, po, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
+  if (!on.length && !bw && !mk && !wl && !ha && !h8 && !rv && !mj && !rd && !po && !wb && !jw && !jp && !wk.length && !cs && !je && !dn && !ct) return null;
+  const key = [ovVersion, dn, ct, on.join(), bw, mk, wl, ha, h8, rv, mj, rd, po, wb, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
   if (ovCache.key === key) return ovCache.c;
   const c = newCanvas(g.w, g.h), x = recolorCtx(c.getContext('2d')), s = Math.max(1, g.w / 900); // colours picked in the save preview
   x.lineJoin = x.lineCap = 'round';
@@ -4848,6 +4868,7 @@ function overlayCanvas(g) {
   const proj = ll => map.project(ll, g.z).subtract(g.nw);
   const u = {}; // what each layer drew, for the legend of saved maps (trimmed to the frame below)
   if (po) u.polder = drawPolder(x, proj, s, g.w, g.h, b); // polder areas lowest
+  if (wb) u.wbody = drawWbody(x, proj, s, g.w, g.h, b); // waterbodies above them, under the haors
   if (ha) u.haor = drawHaor(x, proj, s, g.w, g.h, b); // haor areas under the points
   if (h8) u.haor81 = drawHaor81(x, proj, s, g.w, g.h, b); // 52+29 haors above the 373 Masterplan haors
   if (ct) u.contour = drawContour(x, proj, s, g.w, g.h, b); // contours lowest of the lines
@@ -5126,7 +5147,7 @@ function inFrameOnly(u, proj, W, H) {
   o.jica = lines(u.jica); o.jicaemb = lines(u.jicaemb); o.major = lines(u.major); o.contour = lines(u.contour); o.roads = lines(u.roads); o.river = lines(u.river);
   for (const k of WORK_ORDER) o[k] = lines(u[k]);
   o.cstr = pts(u.cstr); o.distn = u.distn;
-  o.haor = areas(u.haor); o.haor81 = areas(u.haor81); o.polder = areas(u.polder);  o.marks = u.marks && u.marks.filter(m => m.type === 'pin' ? (q => ptInFrame(q.x, q.y, W, H))(proj(m.pts[0]))
+  o.haor = areas(u.haor); o.haor81 = areas(u.haor81); o.polder = areas(u.polder); o.wbody = areas(u.wbody);  o.marks = u.marks && u.marks.filter(m => m.type === 'pin' ? (q => ptInFrame(q.x, q.y, W, H))(proj(m.pts[0]))
     : m.type === 'path' && partsOf(m).some(part => flatInFrame(part.flatMap(ll => { const q = proj(ll); return [q.x, q.y]; }), W, H))); // arrows are left out
   return o;
 }
@@ -5160,6 +5181,7 @@ function legendItems(u) {
   }
   if (has(u.haor)) it.push({ t: 'Haor (Haor Masterplan)', sym: 'area', c: HAOR_COLOR, a: haorA });
   if (has(u.polder)) it.push({ t: 'Coastal polder', sym: 'area', c: POLDER_COLOR, a: polA });
+  if (has(u.wbody)) it.push({ t: 'Waterbody (2010)', sym: 'area', c: WBODY_COLOR, a: $('wbodyclear').checked ? 0 : 0.3 });
   if (has(u.distn)) it.push({ t: 'District boundary', sym: 'line', c: DIST_COLOR, dash: true });
   // one row each for the class-coloured layers: a line in the colours of the classes shown (lk: the row's key for hiding and line style)
   if (has(u.contour)) { const cs = CONTOUR_CLASS.filter(([w]) => u.contour.some(s => contourClass(s.rv.z)[0] === w)).map(c => c[1]); it.push({ t: 'Contour (m MSL)', sym: 'line', c: cs[0], cs, lk: 'contour' }); }
