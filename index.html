@@ -575,6 +575,9 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <!-- from Data\Data_Unesco_IHE waterbodies2010.shp (convert-waterbodies.pl) -->
     <div class="lrow"><label class="main" data-tip="Beels and other waterbodies in 2010<br>(Rajshahi, Naogaon and Nawabganj districts)"><input type="checkbox" id="ov-wbody"><span class="sq" style="background:rgba(0,184,212,.35);border-color:#00b8d4"></span>Waterbodies 2010</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="wbodynames" checked>N</label><label data-tip="Transparent (outline only)"><input type="checkbox" id="wbodyclear">T</label></span></div>
+    <!-- from Data\Data_Unesco_IHE Landuse.shp (convert-landuse.ps1) -->
+    <div class="lrow"><label class="main" data-tip="<span style='color:#e64a19'>■</span> Settlement<br><span style='color:#43a047'>■</span> Agriculture: Aman<br><span style='color:#c6d42a'>■</span> Agriculture: Boro<br><span style='color:#00897b'>■</span> Agriculture: Aman-Boro<br><span style='color:#ffe082'>■</span> Agriculture (crop not given)<br><span style='color:#1e88e5'>■</span> River<br><span style='color:#4dd0e1'>■</span> Waterbody<br>(Rajshahi, Naogaon and Nawabganj districts)"><input type="checkbox" id="ov-landuse"><span class="sq" style="background:linear-gradient(90deg,#e64a19 33%,#43a047 33% 66%,#c6d42a 66%);border-color:#43a047"></span>Land use</label>
+      <span class="opts"><input type="checkbox" id="landusenames" hidden><label data-tip="More transparent"><input type="checkbox" id="landuseclear">T</label></span></div>
     <!-- from the gis_base / gis_new line and point KMZ files in "Selected kmz" (convert-canal-works.ps1) -->
     <div class="lrow"><label class="main" data-tip="<span style='color:#0091ea'>■</span> Main canal<br><span style='color:#00b0ff'>■</span> Secondary canal<br><span style='color:#40c4ff'>■</span> Tertiary canal (zoom 9+)<br><span style='color:#80d8ff'>■</span> Field canal (zoom 10+)<br><span style='color:#64ffda'>■</span> Khal (zoom 9+)<br>Dashed = proposed"><input type="checkbox" id="ov-canal"><span class="sw" style="background:linear-gradient(90deg,#0091ea,#40c4ff,#64ffda);height:3px"></span>Irrigation canals &amp; khals</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="canalnames" checked>N</label></span></div>
@@ -2707,6 +2710,7 @@ const extra = {
   cstr: { file: 'canal-structures.js', global: 'CANAL_STRUCTURES', label: 'Canal structures', data: [], loading: null },
   distn: { file: 'district-names.js', global: 'DISTRICT_NAMES', label: 'District names', data: [], loading: null },
   gwl: { file: 'gwl-wells.js', global: 'GWL_WELLS', label: 'Groundwater wells (GWL)', data: [], loading: null }, // by convert-gwl.pl
+  landuse: { file: 'landuse.js', global: 'LANDUSE', label: 'Land use', data: [], loading: null }, // a grid of classes, by convert-landuse.ps1
   wbody: { file: 'waterbodies-2010.js', global: 'WATERBODIES_2010', label: 'Waterbodies 2010', data: [], loading: null }, // by convert-waterbodies.pl
   // not a map layer: names the upazila and district you are in (Near me box); from gis_upazila_bnd.kmz by convert-upazilas.pl
   upz: { file: 'upazilas.js', global: 'UPAZILAS', label: 'Upazila boundaries', data: [], loading: null }, // [name, [outline rings]], written beside the boundaries
@@ -2734,7 +2738,7 @@ function ensureExtra(k) { // load a data file only when its layer is first switc
   return d.loading || (d.loading = new Promise(res => {
     setOv(`Loading ${d.label}…`);
     const s = document.createElement('script'); s.src = d.file;
-    s.onload = () => { const data = window[d.global] || []; delete window[d.global]; setOv(''); res(got(data)); };
+    s.onload = () => { const data = window[d.global] || []; delete window[d.global]; setOv(''); if (k === 'landuse' && data[0]) landUnpack(data[0]).then(() => res(got(data)), () => { d.loading = null; setOv(`${d.label} could not be read.`); res(false); }); else res(got(data)); };
     s.onerror = () => { d.loading = null; setOv(`${d.label}: ${d.file} was not found next to this page.`); res(false); };
     pageReady.then(() => document.head.appendChild(s)); // at start-up: after the page and its first imagery
   }));
@@ -2887,6 +2891,38 @@ const haorInView = (h, b) => h.b[0] <= b.getNorth() && h.b[2] >= b.getSouth() &&
 function drawHaor(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.haor.data, HAOR_COLOR, $('haorclear').checked ? 0 : 0.22, 'haornames', true, nameRect(W, H)); }
 const HAOR81_COLOR = { S: '#76ff03', J: '#ff4081' }; // Surma-Baulai 52 / JICA 29
 function drawHaor81(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.haor81.data, h => HAOR81_COLOR[h.g] || HAOR81_COLOR.S, $('haorclear').checked ? 0 : 0.22, 'haornames', true, nameRect(W, H)); } // same Show names / Transparent ticks as the 373 haors
+// Land use: a grid of classes (landuse.js); class number -> [land use, crop, colour]
+const LAND_CLASS = [null, ['Settlement', '', '#e64a19'], ['Agriculture', 'Aman', '#43a047'], ['Agriculture', 'Boro', '#c6d42a'], ['Agriculture', 'Aman-Boro', '#00897b'],
+  ['Agriculture', 'Not given', '#ffe082'], ['River', '', '#1e88e5'], ['Waterbody', '', '#4dd0e1']];
+const landAlpha = () => $('landuseclear').checked ? 0.3 : 0.6;
+async function landUnpack(d) { // the PNG tiles -> d.g, one class number per cell
+  const g = new Uint8Array(d.w * d.h), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = d.t;
+  for (let i = 0, n = Math.ceil(d.w / d.t); i < d.tiles.length; i++) {
+    const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'data:image/png;base64,' + d.tiles[i]; });
+    const x0 = i % n * d.t, y0 = Math.floor(i / n) * d.t, w = im.naturalWidth, h = im.naturalHeight; x.clearRect(0, 0, d.t, d.t); x.drawImage(im, 0, 0);
+    const p = x.getImageData(0, 0, w, h).data;
+    for (let y = 0, q = 0; y < h; y++) for (let k = (y0 + y) * d.w + x0, e = k + w; k < e; k++, q += 4) g[k] = Math.round(p[q] / 34);
+  }
+  d.tiles = null; d.g = g;
+}
+function drawLand(x, proj, s, W, H) { // looks up the class under each pixel; returns the classes shown, as [{ c }]
+  const d = extra.landuse.data[0]; W = Math.ceil(W); H = Math.ceil(H); if (!d || !d.g || !W || !H) return [];
+  const a = proj([85.0511287798066, -180]), z = proj([-85.0511287798066, 180]), kx = 1 / (z.x - a.x) / d.px, ky = 1 / (z.y - a.y) / d.px; // the world's corners: Web Mercator is linear between them
+  const c = newCanvas(W, H), cx = c.getContext('2d'), im = cx.createImageData(W, H), out = new Uint32Array(im.data.buffer), seen = new Uint8Array(8), al = Math.round(landAlpha() * 255) << 24;
+  const lut = LAND_CLASS.map((q, i) => { if (!q || rowOff(x, { landuse: [{ c: i }] })) return 0; const v = parseInt(hex6(x._styled ? recolor(q[2]) : q[2]).slice(1), 16); return (al | (v & 255) << 16 | v & 0xff00 | v >> 16) >>> 0; });
+  const cols = new Int32Array(W); for (let i = 0; i < W; i++) { const v = Math.floor((i + 0.5 - a.x) * kx - d.x / d.px); cols[i] = v >= 0 && v < d.w ? v : -1; }
+  for (let j = 0; j < H; j++) {
+    const v = Math.floor((j + 0.5 - a.y) * ky - d.y / d.px); if (v < 0 || v >= d.h) continue;
+    for (let i = 0, o = j * W, r = v * d.w; i < W; i++) if (cols[i] >= 0) { const q = d.g[r + cols[i]]; if (q) { seen[q] = 1; out[o + i] = lut[q]; } }
+  }
+  cx.putImageData(im, 0, 0); const sm = x.imageSmoothingEnabled; x.imageSmoothingEnabled = false; x.drawImage(c, 0, 0); x.imageSmoothingEnabled = sm;
+  return LAND_CLASS.map((q, i) => ({ c: i })).filter(q => seen[q.c]);
+}
+function landAt(lat, lng) { // class number at a place (0 = outside the data)
+  const d = extra.landuse.data[0]; if (!d || !d.g) return 0; const f = lat * Math.PI / 180;
+  const i = Math.floor(((lng + 180) / 360 - d.x) / d.px), j = Math.floor(((1 - Math.log(Math.tan(f) + 1 / Math.cos(f)) / Math.PI) / 2 - d.y) / d.px);
+  return i >= 0 && j >= 0 && i < d.w && j < d.h ? d.g[j * d.w + i] : 0;
+}
 function drawWbody(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.wbody.data, WBODY_COLOR, $('wbodyclear').checked ? 0 : 0.3, 'wbodynames', true, nameRect(W, H)); }
 function drawPolder(x, proj, s, W, H, b) { return drawAreas(x, proj, s, b, extra.polder.data, POLDER_COLOR, $('polderclear').checked ? 0 : 0.16, 'poldernames', false, nameRect(W, H)); }
 function drawAreas(x, proj, s, b, list, colorOf, alpha, namesId, italic, R) { // see-through areas with outlines; returns the areas drawn
@@ -3293,6 +3329,10 @@ function haor81Popup(h) {
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
   return `<b>${esc(h.n || 'Haor')}</b><table class="bwpop">${rows}</table>`;
 }
+function landPopup(c) { // nosugg: a grid, so there is no item to correct
+  const q = LAND_CLASS[c], rows = [['Land use', q[0]], ['Crop', q[1]], ['Layer', extra.landuse.label]].filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
+  return `<b>${esc(c > 1 && c < 5 ? q[1] : q[0])}</b><table class="bwpop nosugg">${rows}</table>`;
+}
 function wbodyPopup(h) {
   const rows = [['Area', h.km2 ? (h.km2 < 1 ? Math.round(h.km2 * 100 * 10) / 10 + ' ha' : h.km2 + ' km²') : ''], ['Connected', h.cn ? 'Yes' : 'No'], ['District', h.dt], ['Layer', extra.wbody.label]]
     .filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
@@ -3417,6 +3457,14 @@ const wbodyLayer = new DataLayer({
     const h = hits.findLast(h => inHaor(h, e.latlng.lat, e.latlng.lng)); return h && wbodyPopup(h); // the smallest (drawn on top)
   },
 });
+const landLayer = new DataLayer({
+  pane: 'landuse', z: 431, draw: drawLand,
+  pick: e => { // the lowest layer: anything else under the click shows that instead
+    if (wlHit(e) || (map.hasLayer(bwdbLayer) && bwdbLayer._near(e)) || riverHit(e) || jicaHit(e) || (map.hasLayer(contourLayer) && nearRiver(e, contourLayer._hits))) return null;
+    for (const l of [haorLayer, haor81Layer, polderLayer, wbodyLayer]) if (map.hasLayer(l) && l._hits.some(h => inHaor(h, e.latlng.lat, e.latlng.lng))) return null;
+    const c = landAt(e.latlng.lat, e.latlng.lng); return c ? landPopup(c) : null;
+  },
+});
 // district boundaries (dashed), with each district's name near the middle of its part inside the frame
 // (the line itself is not drawn)
 function drawDistNames(x, proj, s, W, H, b) {
@@ -3530,8 +3578,8 @@ const worksHit = e => (map.hasLayer(cstrLayer) && !!nearPt(e, cstrLayer._hits)) 
 // true when a JICA structure or work (or one of the works above) is under the click: other layers' pop-ups then give way
 const jicaHit = e => (map.hasLayer(jicaPtLayer) && !!nearPt(e, jicaPtLayer._hits)) || (map.hasLayer(jicaLayer) && !!nearRiver(e, jicaLayer._hits)) ||
   (map.hasLayer(jicaEmbLayer) && !!nearRiver(e, jicaEmbLayer._hits)) || worksHit(e);
-const EXTRA_KEYS = ['wl', 'gwl', 'haor', 'haor81', 'major', 'roads', 'polder', 'wbody', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'cstr', 'jicaemb', 'distn', 'contour'];
-const extraLayer = { wl: wlLayer, gwl: gwlLayer, haor: haorLayer, haor81: haor81Layer, river: riverLayer, major: majorLayer, roads: roadsLayer, polder: polderLayer, wbody: wbodyLayer, jica: jicaLayer, jicapt: jicaPtLayer,
+const EXTRA_KEYS = ['wl', 'gwl', 'haor', 'haor81', 'major', 'roads', 'polder', 'wbody', 'landuse', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'cstr', 'jicaemb', 'distn', 'contour'];
+const extraLayer = { wl: wlLayer, gwl: gwlLayer, haor: haorLayer, haor81: haor81Layer, river: riverLayer, major: majorLayer, roads: roadsLayer, polder: polderLayer, wbody: wbodyLayer, landuse: landLayer, jica: jicaLayer, jicapt: jicaPtLayer,
   ...workLayers, cstr: cstrLayer, jicaemb: jicaEmbLayer, distn: distnLayer, contour: contourLayer };
 async function setExtra(k) {
   if (!layerOn(k)) { map.removeLayer(extraLayer[k]); return; }
@@ -3552,7 +3600,7 @@ for (const k of EXTRA_KEYS) {
   $(nm).onchange = () => { store(nm, $(nm).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
   setExtra(k);
 }
-for (const [id, k] of [['haorclear', 'haor'], ['polderclear', 'polder'], ['wbodyclear', 'wbody']]) { // transparent haor / polder areas
+for (const [id, k] of [['haorclear', 'haor'], ['polderclear', 'polder'], ['wbodyclear', 'wbody'], ['landuseclear', 'landuse']]) { // transparent haor / polder areas
   $(id).checked = recall(id, false);
   $(id).onchange = () => { store(id, $(id).checked); ovVersion++; redrawSubs(k); frames.length && showItem(pos); };
 }
@@ -4888,11 +4936,11 @@ $('kmlfile').onchange = async () => {
 let ovCache = {};
 const osmLayersOn = () => DRAW_ORDER.filter(k => subOn(k) && ov[k] && ov[k].feats && ov[k].feats.length);
 function overlayCanvas(g) {
-  const on = osmLayersOn(), bw = bwdbOn(), mk = marksOn(), wl = extraOn('wl'), gw = extraOn('gwl'), ha = extraOn('haor'), h8 = extraOn('haor81'), rv = extraOn('river'), mj = extraOn('major'), rd = extraOn('roads'), po = extraOn('polder'), wb = extraOn('wbody'), jw = extraOn('jica'), jp = extraOn('jicapt');
+  const on = osmLayersOn(), bw = bwdbOn(), mk = marksOn(), wl = extraOn('wl'), gw = extraOn('gwl'), ha = extraOn('haor'), h8 = extraOn('haor81'), rv = extraOn('river'), mj = extraOn('major'), rd = extraOn('roads'), po = extraOn('polder'), wb = extraOn('wbody'), lu = extraOn('landuse'), jw = extraOn('jica'), jp = extraOn('jicapt');
   const wk = WORK_ORDER.filter(extraOn), cs = extraOn('cstr'), je = extraOn('jicaemb'); // canal / embankment / bank protection / dredging lines, canal structures, JICA embankments
   const dn = extraOn('distn'), ct = extraOn('contour');
-  if (!on.length && !bw && !mk && !wl && !gw && !ha && !h8 && !rv && !mj && !rd && !po && !wb && !jw && !jp && !wk.length && !cs && !je && !dn && !ct) return null;
-  const key = [ovVersion, dn, ct, on.join(), bw, mk, wl, gw, ha, h8, rv, mj, rd, po, wb, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
+  if (!on.length && !bw && !mk && !wl && !gw && !ha && !h8 && !rv && !mj && !rd && !po && !wb && !lu && !jw && !jp && !wk.length && !cs && !je && !dn && !ct) return null;
+  const key = [ovVersion, dn, ct, on.join(), bw, mk, wl, gw, ha, h8, rv, mj, rd, po, wb, lu, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
   if (ovCache.key === key) return ovCache.c;
   const c = newCanvas(g.w, g.h), x = recolorCtx(c.getContext('2d')), s = Math.max(1, g.w / 900); // colours picked in the save preview
   x.lineJoin = x.lineCap = 'round';
@@ -4910,6 +4958,7 @@ function overlayCanvas(g) {
   const b = L.latLngBounds(map.unproject(g.nw, g.z), map.unproject(g.nw.add([g.w, g.h]), g.z)).pad(0.05);
   const proj = ll => map.project(ll, g.z).subtract(g.nw);
   const u = {}; // what each layer drew, for the legend of saved maps (trimmed to the frame below)
+  if (lu) u.landuse = drawLand(x, proj, s, g.w, g.h); // land use lowest of all
   if (po) u.polder = drawPolder(x, proj, s, g.w, g.h, b); // polder areas lowest
   if (wb) u.wbody = drawWbody(x, proj, s, g.w, g.h, b); // waterbodies above them, under the haors
   if (ha) u.haor = drawHaor(x, proj, s, g.w, g.h, b); // haor areas under the points
@@ -5191,7 +5240,7 @@ function inFrameOnly(u, proj, W, H) {
   o.jica = lines(u.jica); o.jicaemb = lines(u.jicaemb); o.major = lines(u.major); o.contour = lines(u.contour); o.roads = lines(u.roads); o.river = lines(u.river);
   for (const k of WORK_ORDER) o[k] = lines(u[k]);
   o.cstr = pts(u.cstr); o.distn = u.distn;
-  o.haor = areas(u.haor); o.haor81 = areas(u.haor81); o.polder = areas(u.polder); o.wbody = areas(u.wbody);  o.marks = u.marks && u.marks.filter(m => m.type === 'pin' ? (q => ptInFrame(q.x, q.y, W, H))(proj(m.pts[0]))
+  o.haor = areas(u.haor); o.haor81 = areas(u.haor81); o.polder = areas(u.polder); o.wbody = areas(u.wbody); o.landuse = u.landuse;  o.marks = u.marks && u.marks.filter(m => m.type === 'pin' ? (q => ptInFrame(q.x, q.y, W, H))(proj(m.pts[0]))
     : m.type === 'path' && partsOf(m).some(part => flatInFrame(part.flatMap(ll => { const q = proj(ll); return [q.x, q.y]; }), W, H))); // arrows are left out
   return o;
 }
@@ -5230,6 +5279,7 @@ function legendItems(u) {
   if (has(u.haor)) it.push({ t: 'Haor (Haor Masterplan)', sym: 'area', c: HAOR_COLOR, a: haorA });
   if (has(u.polder)) it.push({ t: 'Coastal polder', sym: 'area', c: POLDER_COLOR, a: polA });
   if (has(u.wbody)) it.push({ t: 'Waterbody (2010)', sym: 'area', c: WBODY_COLOR, a: $('wbodyclear').checked ? 0 : 0.3 });
+  if (has(u.landuse)) for (const { c } of u.landuse) { const q = LAND_CLASS[c]; it.push({ t: c === 5 ? 'Agriculture (crop not given)' : q[1] ? q[0] + ': ' + q[1] : c === 7 ? 'Waterbody (land use)' : q[0], sym: 'area', c: q[2], a: landAlpha() }); }
   if (has(u.distn)) it.push({ t: 'District boundary', sym: 'line', c: DIST_COLOR, dash: true });
   // one row each for the class-coloured layers: a line in the colours of the classes shown (lk: the row's key for hiding and line style)
   if (has(u.contour)) { const cs = CONTOUR_CLASS.filter(([w]) => u.contour.some(s => contourClass(s.rv.z)[0] === w)).map(c => c[1]); it.push({ t: 'Contour (m MSL)', sym: 'line', c: cs[0], cs, lk: 'contour' }); }
