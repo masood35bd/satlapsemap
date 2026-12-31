@@ -6179,7 +6179,7 @@ const TrackCtl = L.Control.extend({
 });
 new TrackCtl().addTo(map);
 
-// ---- "Near me" box while following or recording: the upazila and district you are in, and BWDB structures and rivers
+// ---- "Near me" box while following or recording: the upazila, district and place you are in, and BWDB structures and rivers
 // within 1 km (Follow me and Record track)
 const NEAR_M = 1000;
 const nearRadius = () => NEAR_M;
@@ -6205,6 +6205,68 @@ function nearData() { // the data files, loaded the first time the box is shown
   }));
 }
 function inRing(r, la, lo) { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i] > la) !== (r[j] > la) && lo < (r[j + 1] - r[i + 1]) * (la - r[i]) / (r[j] - r[i]) + r[i + 1]) c = !c; return c; }
+// The name of the place you are at: the nearest place label (village, para, bazar, town...) of the Map view within 1.5 km.
+// Read straight from the map's own vector tiles, so it works on the imagery too, without loading the Map view.
+const PLACE_M = 1500, PLACE_Z = 14, PLACE_CLASSES = /^(city|town|village|hamlet|suburb|quarter|neighbourhood|isolated_dwelling|island)$/;
+const place = { url: null, tiles: new Map() };
+function pbRead(u8, on) { // walks the fields of a protobuf message: on(field, value), a value being a number or a Uint8Array
+  let i = 0; const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const vi = () => { let v = 0, m = 1, b; do { b = u8[i++]; v += (b & 127) * m; m *= 128; } while (b > 127); return v; };
+  while (i < u8.length) {
+    const k = vi(), t = k & 7, f = k >>> 3;
+    if (t === 0) on(f, vi());
+    else if (t === 2) { const n = vi(); on(f, u8.subarray(i, i + n)); i += n; }
+    else if (t === 5) { on(f, dv.getFloat32(i, true)); i += 4; }
+    else if (t === 1) { on(f, dv.getFloat64(i, true)); i += 8; }
+    else throw new Error('bad map tile');
+  }
+}
+function pbInts(u8) { const a = []; let v = 0, m = 1; for (const b of u8) { v += (b & 127) * m; if (b > 127) m *= 128; else { a.push(v); v = 0; m = 1; } } return a; }
+function placeParse(u8, x, y) { // the named places of one vector tile: [name, lat, lon]
+  const out = [], txt = new TextDecoder(), n = 2 ** PLACE_Z, zz = v => v % 2 ? -(v + 1) / 2 : v / 2;
+  pbRead(u8, (f, layer) => {
+    if (f !== 3) return;
+    let name = '', ext = 4096; const feats = [], keys = [], vals = [];
+    pbRead(layer, (k, v) => {
+      if (k === 1) name = txt.decode(v); else if (k === 2) feats.push(v); else if (k === 3) keys.push(txt.decode(v)); else if (k === 5) ext = v;
+      else if (k === 4) { let q = null; pbRead(v, (t, w) => { q = t === 1 ? txt.decode(w) : w; }); vals.push(q); }
+    });
+    if (name !== 'place') return;
+    for (const ft of feats) {
+      const p = {}; let g = [], type = 0;
+      pbRead(ft, (k, v) => { if (k === 2) { const t = pbInts(v); for (let i = 0; i < t.length; i += 2) p[keys[t[i]]] = vals[t[i + 1]]; } else if (k === 3) type = v; else if (k === 4) g = pbInts(v); });
+      const nm = p.name_en || p['name:latin'] || p.name; // the same choice as the labels on the Map view
+      if (type !== 1 || g.length < 3 || !nm || !PLACE_CLASSES.test(p.class)) continue;
+      const wx = (x + zz(g[1]) / ext) / n, wy = (y + zz(g[2]) / ext) / n;
+      out.push([String(nm), Math.atan(Math.sinh(Math.PI * (1 - 2 * wy))) * 180 / Math.PI, wx * 360 - 180]);
+    }
+  });
+  return out;
+}
+function placeTile(x, y) {
+  const key = x + '/' + y; let t = place.tiles.get(key);
+  if (!t) {
+    t = (async () => {
+      place.url = place.url || fetch('https://tiles.openfreemap.org/planet').then(r => { if (!r.ok) throw new Error('map tiles ' + r.status); return r.json(); }).then(j => j.tiles[0]);
+      const r = await fetch((await place.url).replace('{z}', PLACE_Z).replace('{x}', x).replace('{y}', y));
+      if (!r.ok) throw new Error('map tile ' + r.status);
+      return placeParse(new Uint8Array(await r.arrayBuffer()), x, y);
+    })();
+    t.catch(() => { place.tiles.delete(key); place.url = null; }); // tried again at the next update
+    place.tiles.set(key, t);
+    if (place.tiles.size > 60) place.tiles.delete(place.tiles.keys().next().value);
+  }
+  return t;
+}
+async function placeAt(ll) { // the nearest place name, '' if there is none within PLACE_M
+  const n = 2 ** PLACE_Z, r = Math.PI / 180, dLa = PLACE_M / 110574, dLo = PLACE_M / (111320 * Math.cos(ll[0] * r));
+  const tx = lo => Math.floor((lo + 180) / 360 * n), ty = la => Math.floor((1 - Math.asinh(Math.tan(la * r)) / Math.PI) / 2 * n);
+  const jobs = [];
+  for (let x = tx(ll[1] - dLo); x <= tx(ll[1] + dLo); x++) for (let y = ty(ll[0] + dLa); y <= ty(ll[0] - dLa); y++) jobs.push(placeTile(x, y));
+  let best = '', bd = PLACE_M;
+  for (const [nm, la, lo] of (await Promise.all(jobs)).flat()) { const d = map.distance(ll, [la, lo]); if (d <= bd) { bd = d; best = nm; } }
+  return best;
+}
 function nearUpdate(ll, force) {
   near.ll = ll;
   const b = nearBox(); if (b.hidden) return;
@@ -6234,10 +6296,16 @@ function nearUpdate(ll, force) {
     const rivers = [...rv.values()].sort((a, c) => a[1] - c[1]);
     const m = d => d < 1 ? '0 m' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m';
     b.querySelector('.nbc').innerHTML =
-      `<div class="nbadm">${u ? `<b>${esc(u[0])}</b>, ${esc(u[1])}` : '<span class="nbn">Outside the upazila boundaries</span>'}</div>` +
+      `<div class="nbadm">${u ? `<b>${esc(u[0])}</b>, ${esc(u[1])}<span class="nbp" title="Nearest place name on the map">${near.place ? ` (${esc(near.place)})` : ''}</span>` : '<span class="nbn">Outside the upazila boundaries</span>'}</div>` +
       // only the names of what is within 1 km, nearest first (nothing near: nothing shown); ● BWDB structure, ≈ river
       st.slice(0, 5).map(([r, d]) => `<div class="nbi" title="BWDB structure, ${m(d)}"><span class="nbs">●</span> ${esc(r[2] || r[3] || 'Structure')} <span class="nbd">${m(d)}</span></div>`).join('') +
       rivers.slice(0, 4).map(([n, d]) => `<div class="nbi" title="River, ${m(d)}"><span class="nbr">≈</span> ${esc(n)} <span class="nbd">${m(d)}</span></div>`).join('');
+    // the place name in () after the district, once its map tiles are in; offline: left out
+    placeAt(ll).catch(() => '').then(nm => {
+      if (near.last !== ll) return; // moved on meanwhile
+      near.place = nm;
+      const e = b.querySelector('.nbp'); if (e) e.textContent = nm ? ` (${nm})` : '';
+    });
   });
 }
 
