@@ -221,7 +221,7 @@
   .layers .opts label:hover { opacity:1; }
   #trackadd { width:auto; margin:0; padding:0 7px; font-size:13px; line-height:18px; }
   .layers .lrow[hidden] { display:none; }
-  #tracksubs { margin-left:24px; display:flex; gap:2px 16px; flex-wrap:wrap; } #tracksubs[hidden] { display:none; }
+  #trackgo { width:96px; margin:0; padding:0 2px; font-size:11px; height:20px; } #trackgo[hidden] { display:none; }
   #contourpal { width:44px; height:12px; padding:0; margin:0; border:1px solid var(--line); border-radius:3px; align-self:center; }
   #palmenu { position:fixed; z-index:3000; display:flex; flex-direction:column; gap:5px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
   #palmenu[hidden] { display:none; }
@@ -607,8 +607,7 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
     <input type="checkbox" id="ov-distn" hidden><!-- district names: on with the Map view, switched by Map style > Boundaries > District > Names -->
     <!-- owner only (shown by mytOwner): the tracks are in the owner's account, not in this page -->
     <div class="lrow" id="trackrow" hidden><label class="main" data-tip="Your own GPS tracks: only you can see them, when signed in<br><span style='color:#0033cc'>■</span> Track<br><span style='color:#ffffff'>●</span> Place marked on a track"><input type="checkbox" id="ov-track"><span class="sw" style="background:#0033cc;height:3px"></span>My Tracks</label>
-      <span class="opts"><button type="button" id="trackadd" data-tip="Add tracks: choose KML, KMZ or zip files (several at once)">＋</button><label data-tip="Show names"><input type="checkbox" id="tracknames">N</label></span></div>
-    <div id="tracksubs" hidden></div><!-- a sub-layer per country, filled by mytSubs -->
+      <span class="opts"><select id="trackgo" data-tip="Go to the tracks of a country" hidden></select><button type="button" id="trackadd" data-tip="Add tracks: choose KML, KMZ or zip files (several at once)">＋</button><label data-tip="Show names"><input type="checkbox" id="tracknames">N</label></span></div>
     <input type="file" id="trackfile" accept=".kml,.kmz,.zip" multiple hidden>
     <label class="main"><input type="checkbox" id="ov-marks" checked><span class="dot" style="background:#ffeb3b"></span>My placemarks &amp; paths</label>
   </div>
@@ -3640,7 +3639,7 @@ const ensureLayerData = async () => { // before saving: make sure switched-on la
 // Realtime Database, which only that account can read), with a copy in this browser (IndexedDB) until sign-out.
 // ＋ beside the layer adds tracks from KML / KMZ files or a zip of them; a track already there is skipped.
 // saved form: [{ k: 'trk' | 'place', n: name, t: start 'yyyy-mm-dd hh:mm', p: encoded polyline (5 decimals), c: country }]
-const myt = { list: [], uid: '', at: 0, busy: false, off: new Set(recall('trackoff', [])) }; // off: countries switched off
+const myt = { list: [], uid: '', at: 0, busy: false, all: [] }; // all: the layer's items
 function polyEnc(pts) { // Google's encoded polyline of a flat [lat, lon, ...]
   let s = '', a = 0, b = 0;
   const put = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 32) { s += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } s += String.fromCharCode(v + 63); };
@@ -3679,22 +3678,23 @@ function mytPut() { // the saved list -> the layer's items (places last, so thei
     const p = polyDec(r.p); if (r.k === 'place') p.push(p[0] + 0.00001, p[1]); // a dot is a very short thick line
     const rv = { k: r.k, n: r.k === 'place' ? r.n : mytDay(r.t) || r.n, t: r.t, c: r.c || MYT_SEA, i, p: [p] }; prepRiver(rv); return rv;
   }).sort((a, b) => (a.k === 'place') - (b.k === 'place'));
-  myt.all = all; mytSubs(); mytShow();
-}
-const MYT_SEA = 'Other / at sea';
-function mytShow() { // only the countries that are ticked
-  extra.track.data = myt.all.filter(rv => !myt.off.has(rv.c));
+  myt.all = extra.track.data = all; mytGo();
   ovVersion++; if (map.hasLayer(extraLayer.track)) extraLayer.track.redraw();
 }
-function mytSubs() { // the sub-layer ticks: countries with the most tracks first
-  const n = new Map(); for (const rv of myt.all) { const e = n.get(rv.c) || n.set(rv.c, [0, 0]).get(rv.c); e[rv.k === 'place' ? 1 : 0]++; }
-  const names = [...n.keys()].sort((a, b) => (a === MYT_SEA) - (b === MYT_SEA) || n.get(b)[0] - n.get(a)[0] || a.localeCompare(b));
-  $('tracksubs').innerHTML = names.map(c => `<label data-tip="${n.get(c)[0]} track${n.get(c)[0] === 1 ? '' : 's'}, ${n.get(c)[1]} place${n.get(c)[1] === 1 ? '' : 's'}"><input type="checkbox" data-c="${esc(c)}"${myt.off.has(c) ? '' : ' checked'}>${esc(c)}</label>`).join('');
-  $('tracksubs').hidden = !names.length;
+const MYT_SEA = 'Other / at sea';
+function mytGo() { // the country list beside the layer: most tracks first
+  const n = new Map(); for (const rv of myt.all) n.set(rv.c, (n.get(rv.c) || 0) + 1);
+  const names = [...n.keys()].sort((a, b) => (a === MYT_SEA) - (b === MYT_SEA) || n.get(b) - n.get(a) || a.localeCompare(b));
+  $('trackgo').innerHTML = '<option value="">Country</option>' + names.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('trackgo').hidden = !names.length;
 }
-$('tracksubs').onchange = e => {
-  const c = e.target.dataset.c; if (!c) return;
-  e.target.checked ? myt.off.delete(c) : myt.off.add(c); store('trackoff', [...myt.off]); map.closePopup(); mytShow(); refreshFrame();
+$('trackgo').onchange = async () => { // zoom to that country's tracks (all tracks stay on the map)
+  const c = $('trackgo').value; $('trackgo').value = ''; // back to "Country", so the same one can be picked again
+  const b = [90, 180, -90, -180]; for (const rv of myt.all) if (rv.c === c) { lsBox(b, rv.b[0], rv.b[1]); lsBox(b, rv.b[2], rv.b[3]); }
+  if (!c || b[0] > b[2]) return;
+  if (!$('ov-track').checked) { $('ov-track').checked = true; await $('ov-track').onchange(); }
+  map.closePopup();
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { paddingTopLeft: [box.x + 20, box.y + 20], paddingBottomRight: [box.x + 20, box.y + 20], maxZoom: 15 });
 };
 // the country of each new track: where most of it lies. Bangladesh from its upazila boundaries (closer than the world outlines)
 async function mytCountries(list) { // fills r.c where missing; true when something was filled
@@ -3773,7 +3773,7 @@ function mytLoad(fresh) { // this browser's copy when it is the newest, else the
 }
 function mytOwner(ok) { // called by ownerCheck: the row is only there for the owner; signing out also clears this browser's copy
   $('trackrow').hidden = !ok;
-  if (!ok && myt.uid) { myt.list = []; myt.all = []; myt.uid = ''; myt.at = 0; mytSubs(); extra.track.data = []; ovVersion++; map.closePopup(); idbDo('readwrite', o => o.delete('tracks')).catch(() => {}); }
+  if (!ok && myt.uid) { myt.list = []; myt.all = []; myt.uid = ''; myt.at = 0; mytGo(); extra.track.data = []; ovVersion++; map.closePopup(); idbDo('readwrite', o => o.delete('tracks')).catch(() => {}); }
   setExtra('track').then(() => { if (ok || frames.length) refreshFrame(); });
 }
 async function mytRead(name, buf, out) { // every KML in a file (KML, KMZ, or a zip of them) -> out: tracks and places
