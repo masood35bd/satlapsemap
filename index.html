@@ -3639,7 +3639,7 @@ const ensureLayerData = async () => { // before saving: make sure switched-on la
 // Realtime Database, which only that account can read), with a copy in this browser (IndexedDB) until sign-out.
 // ＋ beside the layer adds tracks from KML / KMZ files or a zip of them; a track already there is skipped.
 // saved form: [{ k: 'trk' | 'place', n: name, t: start 'yyyy-mm-dd hh:mm', p: encoded polyline (5 decimals), c: country }]
-const myt = { list: [], uid: '', at: 0, busy: false, all: [] }; // all: the layer's items
+const myt = { list: [], uid: '', at: 0, busy: false, all: [], cur: 'Bangladesh' }; // all: the layer's items; cur: the country shown in the list
 function polyEnc(pts) { // Google's encoded polyline of a flat [lat, lon, ...]
   let s = '', a = 0, b = 0;
   const put = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 32) { s += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } s += String.fromCharCode(v + 63); };
@@ -3685,13 +3685,16 @@ const MYT_SEA = 'Other / at sea';
 function mytGo() { // the country list beside the layer: most tracks first
   const n = new Map(); for (const rv of myt.all) n.set(rv.c, (n.get(rv.c) || 0) + 1);
   const names = [...n.keys()].sort((a, b) => (a === MYT_SEA) - (b === MYT_SEA) || n.get(b) - n.get(a) || a.localeCompare(b));
-  $('trackgo').innerHTML = '<option value="">Country</option>' + names.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  if (!names.includes(myt.cur)) myt.cur = names.includes('Bangladesh') ? 'Bangladesh' : names[0] || 'Bangladesh';
+  // the closed list shows its first, hidden option with the current country's name, so the same country can be picked again
+  $('trackgo').innerHTML = `<option value="" hidden disabled selected>${esc(myt.cur)}</option>` + names.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   $('trackgo').hidden = !names.length;
 }
 $('trackgo').onchange = async () => { // zoom to that country's tracks (all tracks stay on the map)
-  const c = $('trackgo').value; $('trackgo').value = ''; // back to "Country", so the same one can be picked again
+  const c = $('trackgo').value; if (!c) return;
+  myt.cur = c; $('trackgo').options[0].text = c; $('trackgo').selectedIndex = 0;
   const b = [90, 180, -90, -180]; for (const rv of myt.all) if (rv.c === c) { lsBox(b, rv.b[0], rv.b[1]); lsBox(b, rv.b[2], rv.b[3]); }
-  if (!c || b[0] > b[2]) return;
+  if (b[0] > b[2]) return;
   if (!$('ov-track').checked) { $('ov-track').checked = true; await $('ov-track').onchange(); }
   map.closePopup();
   map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { paddingTopLeft: [box.x + 20, box.y + 20], paddingBottomRight: [box.x + 20, box.y + 20], maxZoom: 15 });
@@ -3773,7 +3776,7 @@ function mytLoad(fresh) { // this browser's copy when it is the newest, else the
 }
 function mytOwner(ok) { // called by ownerCheck: the row is only there for the owner; signing out also clears this browser's copy
   $('trackrow').hidden = !ok;
-  if (!ok && myt.uid) { myt.list = []; myt.all = []; myt.uid = ''; myt.at = 0; mytGo(); extra.track.data = []; ovVersion++; map.closePopup(); idbDo('readwrite', o => o.delete('tracks')).catch(() => {}); }
+  if (!ok && myt.uid) { myt.list = []; myt.all = []; myt.uid = ''; myt.at = 0; myt.cur = 'Bangladesh'; mytGo(); extra.track.data = []; ovVersion++; map.closePopup(); idbDo('readwrite', o => o.delete('tracks')).catch(() => {}); }
   setExtra('track').then(() => { if (ok || frames.length) refreshFrame(); });
 }
 async function mytRead(name, buf, out) { // every KML in a file (KML, KMZ, or a zip of them) -> out: tracks and places
