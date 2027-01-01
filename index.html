@@ -221,6 +221,7 @@
   .layers .opts label:hover { opacity:1; }
   #trackadd { width:auto; margin:0; padding:0 7px; font-size:13px; line-height:18px; }
   .layers .lrow[hidden] { display:none; }
+  #tracksubs { margin-left:24px; display:flex; gap:2px 16px; flex-wrap:wrap; } #tracksubs[hidden] { display:none; }
   #contourpal { width:44px; height:12px; padding:0; margin:0; border:1px solid var(--line); border-radius:3px; align-self:center; }
   #palmenu { position:fixed; z-index:3000; display:flex; flex-direction:column; gap:5px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
   #palmenu[hidden] { display:none; }
@@ -605,8 +606,9 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
     <input type="checkbox" id="ov-distn" hidden><!-- district names: on with the Map view, switched by Map style > Boundaries > District > Names -->
     <!-- owner only (shown by mytOwner): the tracks are in the owner's account, not in this page -->
-    <div class="lrow" id="trackrow" hidden><label class="main" data-tip="Your own GPS tracks: only you can see them, when signed in<br><span style='color:#76ff03'>■</span> Track<br><span style='color:#ffffff'>●</span> Place marked on a track"><input type="checkbox" id="ov-track"><span class="sw" style="background:#76ff03;height:3px"></span>My Tracks</label>
+    <div class="lrow" id="trackrow" hidden><label class="main" data-tip="Your own GPS tracks: only you can see them, when signed in<br><span style='color:#0033cc'>■</span> Track<br><span style='color:#ffffff'>●</span> Place marked on a track"><input type="checkbox" id="ov-track"><span class="sw" style="background:#0033cc;height:3px"></span>My Tracks</label>
       <span class="opts"><button type="button" id="trackadd" data-tip="Add tracks: choose KML, KMZ or zip files (several at once)">＋</button><label data-tip="Show names"><input type="checkbox" id="tracknames">N</label></span></div>
+    <div id="tracksubs" hidden></div><!-- a sub-layer per country, filled by mytSubs -->
     <input type="file" id="trackfile" accept=".kml,.kmz,.zip" multiple hidden>
     <label class="main"><input type="checkbox" id="ov-marks" checked><span class="dot" style="background:#ffeb3b"></span>My placemarks &amp; paths</label>
   </div>
@@ -2724,6 +2726,8 @@ const extra = {
   gwl: { file: 'gwl-wells.js', global: 'GWL_WELLS', label: 'Groundwater wells (GWL)', data: [], loading: null }, // by convert-gwl.pl
   landuse: { file: 'landuse.js', global: 'LANDUSE', label: 'Land use', data: [], loading: null }, // a grid of classes, by convert-landuse.ps1
   wbody: { file: 'waterbodies-2010.js', global: 'WATERBODIES_2010', label: 'Waterbodies 2010', data: [], loading: null }, // by convert-waterbodies.pl
+  // not a map layer: sorts My Tracks by country; Natural Earth outlines by convert-countries.pl
+  country: { file: 'countries.js', global: 'COUNTRIES', label: 'Country outlines', data: [], loading: null }, // [name, [outline rings]]
   // not a map layer: names the upazila and district you are in (Near me box); from gis_upazila_bnd.kmz by convert-upazilas.pl
   upz: { file: 'upazilas.js', global: 'UPAZILAS', label: 'Upazila boundaries', data: [], loading: null }, // [name, [outline rings]], written beside the boundaries
   // the JICA embankment lines belong to the "Embankment" layer: same data as 'jica', drawn by their own (hidden) layer
@@ -3071,7 +3075,7 @@ const DREDGE_KIND = { dredge: ['Dredging', '#00e676', 2.6, 0], reexc: ['Re-excav
 const KHAL_KIND = { khal: ['Khal re-excavation', '#ff4081', 2.4, 0], beel: ['Beel re-excavation', '#ff4081', 2.4, 0], baor: ['Baor re-excavation', '#ff4081', 2.4, 0], reservoir: ['Reservoir re-excavation', '#ff4081', 2.4, 0] }; // BWDB khal project
 const TEESTA_KIND = { canal: ['Main irrigation canal', '#00e676', 2.6, 0], basin: ['Teesta basin river/khal', '#2979ff', 1.8, 0], done: ['Excavated', '#00e5ff', 2.2, 0],
   ongoing: ['Excavation ongoing', '#ff9100', 2.2, 0], prop: ['Proposed for excavation', '#ff1744', 2.6, 0] }; // Teesta Extension: the KMZ line colours, as in the slides' legend
-const TRACK_KIND = { trk: ['My track', '#76ff03', 2.4, 0], place: ['My track place', '#ffffff', 7, 8] }; // My Tracks (owner only)
+const TRACK_KIND = { trk: ['My track', '#0033cc', 2.8, 0], place: ['My track place', '#ffffff', 7, 8] }; // My Tracks (owner only)
 const WORK_KINDS = { canal: CANAL_KIND, emb: EMB_KIND, bankp: BANK_KIND, dredge: DREDGE_KIND, khal: KHAL_KIND, teesta: TEESTA_KIND, track: TRACK_KIND };
 const workKind = (k, rv) => WORK_KINDS[k][rv.k] || Object.values(WORK_KINDS[k])[0];
 const drawWorks = k => (x, proj, s, W, H, b) => {
@@ -3635,8 +3639,8 @@ const ensureLayerData = async () => { // before saving: make sure switched-on la
 // The tracks are NOT in this public page or its repository: they are kept in the owner's account (users/{uid}/tracks in the
 // Realtime Database, which only that account can read), with a copy in this browser (IndexedDB) until sign-out.
 // ＋ beside the layer adds tracks from KML / KMZ files or a zip of them; a track already there is skipped.
-// saved form: [{ k: 'trk' | 'place', n: name, t: start 'yyyy-mm-dd hh:mm', p: encoded polyline (5 decimals) }]
-const myt = { list: [], uid: '', at: 0, busy: false };
+// saved form: [{ k: 'trk' | 'place', n: name, t: start 'yyyy-mm-dd hh:mm', p: encoded polyline (5 decimals), c: country }]
+const myt = { list: [], uid: '', at: 0, busy: false, off: new Set(recall('trackoff', [])) }; // off: countries switched off
 function polyEnc(pts) { // Google's encoded polyline of a flat [lat, lon, ...]
   let s = '', a = 0, b = 0;
   const put = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 32) { s += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } s += String.fromCharCode(v + 63); };
@@ -3671,14 +3675,70 @@ function mytTime(...names) { // '2024-02-08 PM 03:27:25' or '2017-10-30 17_56_28
 }
 const mytDay = t => t ? `${+t.slice(8, 10)}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+t.slice(5, 7) - 1]}-${t.slice(0, 4)}` : '';
 function mytPut() { // the saved list -> the layer's items (places last, so their dots are on top)
-  extra.track.data = myt.list.map((r, i) => {
+  const all = myt.list.map((r, i) => {
     const p = polyDec(r.p); if (r.k === 'place') p.push(p[0] + 0.00001, p[1]); // a dot is a very short thick line
-    const rv = { k: r.k, n: r.k === 'place' ? r.n : mytDay(r.t) || r.n, t: r.t, i, p: [p] }; prepRiver(rv); return rv;
+    const rv = { k: r.k, n: r.k === 'place' ? r.n : mytDay(r.t) || r.n, t: r.t, c: r.c || MYT_SEA, i, p: [p] }; prepRiver(rv); return rv;
   }).sort((a, b) => (a.k === 'place') - (b.k === 'place'));
+  myt.all = all; mytSubs(); mytShow();
+}
+const MYT_SEA = 'Other / at sea';
+function mytShow() { // only the countries that are ticked
+  extra.track.data = myt.all.filter(rv => !myt.off.has(rv.c));
   ovVersion++; if (map.hasLayer(extraLayer.track)) extraLayer.track.redraw();
+}
+function mytSubs() { // the sub-layer ticks: countries with the most tracks first
+  const n = new Map(); for (const rv of myt.all) { const e = n.get(rv.c) || n.set(rv.c, [0, 0]).get(rv.c); e[rv.k === 'place' ? 1 : 0]++; }
+  const names = [...n.keys()].sort((a, b) => (a === MYT_SEA) - (b === MYT_SEA) || n.get(b)[0] - n.get(a)[0] || a.localeCompare(b));
+  $('tracksubs').innerHTML = names.map(c => `<label data-tip="${n.get(c)[0]} track${n.get(c)[0] === 1 ? '' : 's'}, ${n.get(c)[1]} place${n.get(c)[1] === 1 ? '' : 's'}"><input type="checkbox" data-c="${esc(c)}"${myt.off.has(c) ? '' : ' checked'}>${esc(c)}</label>`).join('');
+  $('tracksubs').hidden = !names.length;
+}
+$('tracksubs').onchange = e => {
+  const c = e.target.dataset.c; if (!c) return;
+  e.target.checked ? myt.off.delete(c) : myt.off.add(c); store('trackoff', [...myt.off]); map.closePopup(); mytShow(); refreshFrame();
+};
+// the country of each new track: where most of it lies. Bangladesh from its upazila boundaries (closer than the world outlines)
+async function mytCountries(list) { // fills r.c where missing; true when something was filled
+  const todo = list.filter(r => !r.c); if (!todo.length) return false;
+  if (!(await ensureExtra('country')) || !(await ensureExtra('upz'))) return false; // not sorted now: tried again next time
+  const box = rs => { const b = [90, 180, -90, -180]; for (const r of rs) for (let i = 0; i < r.length; i += 2) lsBox(b, r[i], r[i + 1]); return b; };
+  const bd = extra.upz.data.map(u => [box(u[2]), u[2]]), world = extra.country.data.map(([c, rs]) => [c, rs.map(r => [box([r]), r])]);
+  const inb = (b, la, lo) => la >= b[0] && la <= b[2] && lo >= b[1] && lo <= b[3];
+  const at = (la, lo) => {
+    if (bd.some(([b, rs]) => inb(b, la, lo) && rs.some(r => inRing(r, la, lo)))) return 'Bangladesh';
+    const w = world.find(([, rs]) => rs.some(([b, r]) => inb(b, la, lo) && inRing(r, la, lo))); return w ? w[0] : '';
+  };
+  const near = (la, lo) => { // just off a coast: the country with the closest outline, within about 15 km
+    let best = '', bd = 0.14 ** 2; const kx = Math.cos(la / 57.3);
+    for (const [c, rs] of world) for (const [b, r] of rs) {
+      if (la < b[0] - 0.2 || la > b[2] + 0.2 || lo < b[1] - 0.3 || lo > b[3] + 0.3) continue;
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        const ay = r[j] - la, ax = (r[j + 1] - lo) * kx, dy = r[i] - r[j], dx = (r[i + 1] - r[j + 1]) * kx, l2 = dx * dx + dy * dy;
+        const f = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0, d = (ax + f * dx) ** 2 + (ay + f * dy) ** 2;
+        if (d < bd) { bd = d; best = c; }
+      }
+    }
+    return best;
+  };
+  for (const r of todo.filter(r => r.k !== 'place')) { // up to 40 spots, evenly along the track's length
+    const p = polyDec(r.p), d = [0], n = new Map();
+    for (let i = 2; i < p.length; i += 2) d.push(d[d.length - 1] + Math.hypot(p[i] - p[i - 2], (p[i + 1] - p[i - 1]) * Math.cos(p[i] / 57.3)));
+    for (let s = 0, k = 1; s <= 40; s++) {
+      const x = d[d.length - 1] * s / 40; while (k < d.length - 1 && d[k] < x) k++;
+      const f = d[k] > d[k - 1] ? (x - d[k - 1]) / (d[k] - d[k - 1]) : 0, i = k * 2, c = at(p[i - 2] + f * (p[i] - p[i - 2]), p[i - 1] + f * (p[i + 1] - p[i - 1]));
+      if (c) n.set(c, (n.get(c) || 0) + 1);
+    }
+    r.c = [...n].sort((a, b) => b[1] - a[1]).map(e => e[0])[0] || near(p[0], p[1]) || MYT_SEA;
+  }
+  const of = new Map(list.filter(r => r.k !== 'place' && r.c).map(r => [r.t, r.c]));
+  for (const r of todo.filter(r => r.k === 'place')) { // beside the border or on the coast the world outlines can miss: then as its track
+    const [la, lo] = polyDec(r.p), c = at(la, lo), tc = of.get(r.t);
+    r.c = !c || (tc === 'Bangladesh' && inb([20.5, 88, 26.7, 92.7], la, lo)) ? tc || near(la, lo) || MYT_SEA : c;
+  }
+  return true;
 }
 const mytRef = (at = '') => cloud.fb.fs.ref(cloud.fb.db, 'users/' + cloud.user.uid + '/tracks' + at);
 async function mytSave(list) { // to the account first, then this browser's copy
+  await mytCountries(list);
   const at = Date.now(), s = JSON.stringify(list), uid = cloud.user.uid;
   if (s.length > 9e6) throw new Error('too many tracks for one account (9 MB)');
   await cloud.fb.fs.set(mytRef(), { at, n: list.length, s });
@@ -3701,7 +3761,11 @@ function mytLoad(fresh) { // this browser's copy when it is the newest, else the
         } else if (!at && have) await cloud.fb.fs.set(mytRef(), { at: have.at, n: JSON.parse(s).length, s }); // an older page cleared the account's copy: put it back
       } catch (e) { if (!have || fresh) throw e; } // offline: this browser's copy
       if (!isOwner || !cloud.user || cloud.user.uid !== uid) return false; // signed out meanwhile
-      if (myt.uid !== uid || myt.at !== when) { myt.list = JSON.parse(s); myt.uid = uid; myt.at = when; mytPut(); }
+      if (myt.uid !== uid || myt.at !== when) {
+        const list = JSON.parse(s);
+        if (await mytCountries(list)) await mytSave(list).then(() => { when = myt.at; }, () => {}); // tracks added before the countries: sorted once, then saved
+        myt.list = list; myt.uid = uid; myt.at = when; mytPut();
+      }
       setOv(myt.list.length ? '' : 'My Tracks is empty: press ＋ beside it to add KML, KMZ or zip files.');
       return true;
     } catch (e) { setOv('My Tracks could not be loaded: ' + e.message); return false; } finally { d.loading = null; }
@@ -3709,7 +3773,7 @@ function mytLoad(fresh) { // this browser's copy when it is the newest, else the
 }
 function mytOwner(ok) { // called by ownerCheck: the row is only there for the owner; signing out also clears this browser's copy
   $('trackrow').hidden = !ok;
-  if (!ok && myt.uid) { myt.list = []; myt.uid = ''; extra.track.data = []; ovVersion++; map.closePopup(); idbDo('readwrite', o => o.delete('tracks')).catch(() => {}); }
+  if (!ok && myt.uid) { myt.list = []; myt.all = []; myt.uid = ''; myt.at = 0; mytSubs(); extra.track.data = []; ovVersion++; map.closePopup(); idbDo('readwrite', o => o.delete('tracks')).catch(() => {}); }
   setExtra('track').then(() => { if (ok || frames.length) refreshFrame(); });
 }
 async function mytRead(name, buf, out) { // every KML in a file (KML, KMZ, or a zip of them) -> out: tracks and places
@@ -3748,7 +3812,7 @@ $('trackfile').onchange = async () => {
   } catch (e) { setOv('The tracks could not be saved: ' + e.message); } finally { myt.busy = false; $('trackadd').disabled = false; }
 };
 function trackPopup(rv) { // nosugg: nothing to correct, these are the owner's own
-  const rows = [['Date', mytDay(rv.t)], ['Start time', rv.t.slice(11)], ['Length', rv.k === 'place' ? '' : fmtLen(rv.km * 1000)], ['Lat, lon', rv.k === 'place' ? rv.p[0].slice(0, 2).join(', ') : ''], ['Layer', 'My Tracks (only you can see it)']];
+  const rows = [['Date', mytDay(rv.t)], ['Start time', rv.t.slice(11)], ['Length', rv.k === 'place' ? '' : fmtLen(rv.km * 1000)], ['Lat, lon', rv.k === 'place' ? rv.p[0].slice(0, 2).join(', ') : ''], ['Country', rv.c], ['Layer', 'My Tracks (only you can see it)']];
   return `<b>${esc(rv.n)}</b><table class="bwpop nosugg">${rows.filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('')}</table><a href="#" class="mytdel" data-i="${rv.i}">Remove from My Tracks</a>`;
 }
 document.addEventListener('click', async e => {
