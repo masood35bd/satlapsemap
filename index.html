@@ -219,6 +219,7 @@
   .layers .opts { display:flex; gap:8px; flex:0 0 auto; }
   .layers .opts label { margin:0; gap:2px; font-size:11px; opacity:.8; cursor:pointer; }
   .layers .opts label:hover { opacity:1; }
+  #mytpick { width:auto; padding:0 5px; margin:0; font-size:12px; line-height:18px; }
   #contourpal { width:44px; height:12px; padding:0; margin:0; border:1px solid var(--line); border-radius:3px; align-self:center; }
   #palmenu { position:fixed; z-index:3000; display:flex; flex-direction:column; gap:5px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
   #palmenu[hidden] { display:none; }
@@ -601,6 +602,10 @@ try { if (JSON.parse(localStorage.getItem('stl.theme')) === 'light') document.do
       <span class="opts"><button type="button" id="contourpal" data-tip="Colour palette"></button><label data-tip="Show heights"><input type="checkbox" id="contournames" checked>N</label></span></div>
     <div class="lrow"><label class="main" data-tip="<span style='color:#ff5252'>■</span> National highway<br><span style='color:#ffab40'>■</span> Regional highway<br><span style='color:#ffee58'>■</span> Zila road (zoom 8+)<br><span style='color:#e0e0e0'>■</span> Upazila road (zoom 10+)"><input type="checkbox" id="ov-roads"><span class="sw" style="background:linear-gradient(90deg,#ff5252,#ffab40,#ffee58);height:3px"></span>BD_Roads</label>
       <span class="opts"><label data-tip="Show names"><input type="checkbox" id="roadsnames" checked>N</label></span></div>
+    <!-- owner only (shown by mytOwner): GPX / KML / KMZ tracks from a folder on the owner's computer, kept in the owner's account, never in this site's files -->
+    <div class="lrow" id="mytrow" style="display:none"><label class="main" id="myttip" data-tip="Only you can see this layer"><input type="checkbox" id="ov-mytrk"><span class="sw" style="background:#f50057;height:3px"></span>My Tracks</label>
+      <span class="opts"><button type="button" id="mytpick" class="sec" data-tip="Choose the My_Tracks folder (GPX, KML, KMZ). Its tracks replace the ones in this layer.">📁</button><label data-tip="Show names"><input type="checkbox" id="mytrknames" checked>N</label></span></div>
+    <input type="file" id="mytdir" webkitdirectory multiple hidden>
     <input type="checkbox" id="ov-distn" hidden><!-- district names: on with the Map view, switched by Map style > Boundaries > District > Names -->
     <label class="main"><input type="checkbox" id="ov-marks" checked><span class="dot" style="background:#ffeb3b"></span>My placemarks &amp; paths</label>
   </div>
@@ -892,7 +897,7 @@ async function ownerCheck() {
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(em));
     ok = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === OWNER_SHA;
   }
-  isOwner = ok; $('totsaves').classList.toggle('own', ok); sugOwner(ok); conOwner(ok); sugListen(ok);
+  isOwner = ok; $('totsaves').classList.toggle('own', ok); sugOwner(ok); conOwner(ok); sugListen(ok); mytOwner(ok);
   if (!ok && $('savesmap').open) $('savesmap').close();
 }
 function cloudShow() { // fill the button and window for signed in / signed out
@@ -932,6 +937,13 @@ function cloudKV() { // every setting this browser keeps, as JSON text
 // database keys can't hold . $ # [ ] /, so those are written as %XX
 const kvOut = kv => Object.fromEntries(Object.entries(kv).map(([k, v]) => [k.replace(/[%.$#[\]\/]/g, c => '%' + c.charCodeAt(0).toString(16)), v]));
 const kvIn = kv => Object.fromEntries(Object.entries(kv).map(([k, v]) => [decodeURIComponent(k), v]));
+// the account's settings { kv, at }; not the whole record, which also holds the owner's tracks (My Tracks layer). at is read first:
+// if another device saves in between, the older time only means the settings are fetched once more
+async function cloudGet(uid) {
+  const { fs, db } = cloud.fb, one = async k => (await fs.get(fs.ref(db, `users/${uid}/${k}`))).val();
+  const at = await one('at'), kv = await one('kv');
+  return kv ? { kv: kvIn(kv), at } : null;
+}
 async function cloudPush() {
   clearTimeout(cloud.timer); cloud.timer = 0;
   if (!cloud.ready) return;
@@ -939,7 +951,7 @@ async function cloudPush() {
   const big = JSON.stringify(kv).length > 900000; // keep each person's record under about 1 MB
   if (big) { delete kv.marks; delete kv.markFolders; }
   try {
-    await fs.set(fs.ref(db, 'users/' + u.uid), { kv: kvOut(kv), at, name: u.displayName || '', email: u.email || '', lastSeen: fs.serverTimestamp() });
+    await fs.update(fs.ref(db, 'users/' + u.uid), { kv: kvOut(kv), at, name: u.displayName || '', email: u.email || '', lastSeen: fs.serverTimestamp() });
     store('cloudSync', { uid: u.uid, at });
     cloudStatus(big ? 'Settings synced. Your placemarks are too large to sync: save them as a KMZ instead.' : 'Synced at ' + new Date(at).toLocaleTimeString() + '.');
   } catch (e) { cloudStatus('Sync failed: ' + e.message); }
@@ -965,9 +977,7 @@ async function cloudApply(kv, merge) { // write the account's settings into this
 }
 async function cloudStart(u) {
   cloud.user = u; store('cloudOn', true); cloudShow(); cloudStatus('Syncing…');
-  const { fs, db } = cloud.fb, ss = recall('cloudSync', null);
-  const snap = await fs.get(fs.ref(db, 'users/' + u.uid)), d = snap.exists() ? snap.val() : null;
-  if (d && d.kv) d.kv = kvIn(d.kv);
+  const ss = recall('cloudSync', null), d = await cloudGet(u.uid);
   if (d && d.kv && (!ss || ss.uid !== u.uid)) { // first sign-in in this browser: combine both sets of placemarks
     await cloudApply(d.kv, true); store('cloudSync', { uid: u.uid, at: d.at });
     cloud.ready = true; await cloudPush(); location.reload(); return;
@@ -1004,9 +1014,9 @@ async function cloudPull() {
       if (!cloud.told) setStatus('Your placemarks or settings were changed on another device. Reload the page to see them.');
       cloud.told = true; return;
     }
-    const d = (await fs.get(fs.ref(db, 'users/' + u.uid))).val();
-    if (!d || !d.kv) return;
-    await cloudApply(kvIn(d.kv), false); store('cloudSync', { uid: u.uid, at: d.at }); location.reload();
+    const d = await cloudGet(u.uid);
+    if (!d) return;
+    await cloudApply(d.kv, false); store('cloudSync', { uid: u.uid, at: d.at }); location.reload();
   } catch (e) { /* offline: try again next time */ } finally { cloud.pulling = false; }
 }
 document.addEventListener('visibilitychange', () => {
@@ -1016,6 +1026,7 @@ setInterval(() => { if (document.hidden) cloudPull(); }, 60000); // a tab left o
 $('acctoff').onclick = async () => {
   clearTimeout(cloud.timer); if (cloud.ready) await cloudPush(); // keep the latest changes in the account
   cloud.ready = false; store('cloudSync', null); // the next sign-in here combines placemarks again instead of replacing them
+  await idbDo('readwrite', s => s.delete('mytracks')).catch(() => {}); // the owner's tracks don't stay in a signed-out browser
   await cloud.fb.A.signOut(cloud.fb.auth); cloudStatus('');
 };
 // ---- "Suggest a correction" in layer pop-ups: signed-in users can propose a new value for any attribute.
@@ -2714,6 +2725,7 @@ const extra = {
   wbody: { file: 'waterbodies-2010.js', global: 'WATERBODIES_2010', label: 'Waterbodies 2010', data: [], loading: null }, // by convert-waterbodies.pl
   // not a map layer: names the upazila and district you are in (Near me box); from gis_upazila_bnd.kmz by convert-upazilas.pl
   upz: { file: 'upazilas.js', global: 'UPAZILAS', label: 'Upazila boundaries', data: [], loading: null }, // [name, [outline rings]], written beside the boundaries
+  mytrk: { label: 'My Tracks', data: [], loading: null }, // owner only, no data file: filled from the owner's account (mytOwner)
   // the JICA embankment lines belong to the "Embankment" layer: same data as 'jica', drawn by their own (hidden) layer
   jicaemb: { alias: 'jica', label: 'Embankment', get data() { return extra.jica.data; } },
 };
@@ -2723,11 +2735,12 @@ const JICA_KIND = { rev: ['#ff3d3d', 'Revetment / bank protection'], hp: ['#ffd6
 // the haor sub-layers show only while the "Haor boundaries" group tick is on too
 const HAOR_SUBS = ['haor81', 'haor'];
 // a layer with no panel tick (e.g. "Rivers of Bangladesh", now excluded) counts as off
-const layerOn = k => !!$('ov-' + k) && $('ov-' + k).checked && (!HAOR_SUBS.includes(k) || $('ov-haorgrp').checked);
+const layerOn = k => !!$('ov-' + k) && $('ov-' + k).checked && (!HAOR_SUBS.includes(k) || $('ov-haorgrp').checked) && (k !== 'mytrk' || isOwner);
 const extraOn = k => layerOn(k) && extra[k].data.length > 0;
 function ensureExtra(k) { // load a data file only when its layer is first switched on
   const d = extra[k]; if (d.alias) return ensureExtra(d.alias); // shares another layer's data file
   if (d.data.length) return Promise.resolve(true);
+  if (k === 'mytrk') return Promise.resolve(false); // no file to load
   const got = data => { // prepare the loaded items for drawing
     d.data = data; if (k === 'haor' || k === 'haor81' || k === 'polder' || k === 'wbody') d.data.forEach(prepHaor);
     if (['river', 'major', 'roads', 'jica', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'contour'].includes(k)) d.data.forEach(prepRiver);
@@ -3576,11 +3589,21 @@ WORK_ORDER.forEach((k, i) => {
 // true when a canal structure or a canal / embankment / bank protection / dredging line is under the click
 const worksHit = e => (map.hasLayer(cstrLayer) && !!nearPt(e, cstrLayer._hits)) || WORK_ORDER.some(k => map.hasLayer(workLayers[k]) && !!nearRiver(e, workLayers[k]._hits));
 // true when a JICA structure or work (or one of the works above) is under the click: other layers' pop-ups then give way
-const jicaHit = e => (map.hasLayer(jicaPtLayer) && !!nearPt(e, jicaPtLayer._hits)) || (map.hasLayer(jicaLayer) && !!nearRiver(e, jicaLayer._hits)) ||
+const jicaHit = e => pubHit(e) || (map.hasLayer(mytLayer) && !!nearRiver(e, mytLayer._hits));
+const pubHit = e => (map.hasLayer(jicaPtLayer) && !!nearPt(e, jicaPtLayer._hits)) || (map.hasLayer(jicaLayer) && !!nearRiver(e, jicaLayer._hits)) ||
   (map.hasLayer(jicaEmbLayer) && !!nearRiver(e, jicaEmbLayer._hits)) || worksHit(e);
-const EXTRA_KEYS = ['wl', 'gwl', 'haor', 'haor81', 'major', 'roads', 'polder', 'wbody', 'landuse', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'cstr', 'jicaemb', 'distn', 'contour'];
+const MYT_COLOR = '#f50057';
+const drawMyt = (x, proj, s, W, H, b) => drawLines(x, proj, s, W, H, b, extra.mytrk.data, MYT_COLOR, () => 2.6, 'mytrknames', '#ffffff', true);
+const mytLayer = new DataLayer({ // My Tracks (owner only)
+  pane: 'mytrk', z: 440, draw: drawMyt, near: (e, hits) => nearRiver(e, hits),
+  pick: (e, hits) => { // points and works show their own pop-up instead
+    if (wlHit(e) || (map.hasLayer(bwdbLayer) && bwdbLayer._near(e)) || pubHit(e)) return null;
+    const rv = nearRiver(e, hits); return rv && mytPopup(rv);
+  },
+});
+const EXTRA_KEYS = ['wl', 'gwl', 'haor', 'haor81', 'major', 'roads', 'polder', 'wbody', 'landuse', 'jica', 'jicapt', 'canal', 'emb', 'bankp', 'dredge', 'khal', 'teesta', 'cstr', 'jicaemb', 'distn', 'contour', 'mytrk'];
 const extraLayer = { wl: wlLayer, gwl: gwlLayer, haor: haorLayer, haor81: haor81Layer, river: riverLayer, major: majorLayer, roads: roadsLayer, polder: polderLayer, wbody: wbodyLayer, landuse: landLayer, jica: jicaLayer, jicapt: jicaPtLayer,
-  ...workLayers, cstr: cstrLayer, jicaemb: jicaEmbLayer, distn: distnLayer, contour: contourLayer };
+  ...workLayers, cstr: cstrLayer, jicaemb: jicaEmbLayer, distn: distnLayer, contour: contourLayer, mytrk: mytLayer };
 async function setExtra(k) {
   if (!layerOn(k)) { map.removeLayer(extraLayer[k]); return; }
   if (!(await ensureExtra(k)) || !layerOn(k)) return;
@@ -3616,6 +3639,128 @@ const ensureLayerData = async () => { // before saving: make sure switched-on la
   if ($('ov-bwdb').checked) await ensureBwdb();
   for (const k of EXTRA_KEYS) if (layerOn(k)) await ensureExtra(k);
 };
+// ================= My Tracks: the owner's own GPS tracks, a map layer only the owner sees =================
+// This site's files are public, so the tracks are not among them. Signed in, the owner picks the folder (📁 beside the layer);
+// its GPX / KML / KMZ files are read in the browser, thinned to 3 m, packed (JSON, gzip, base64) and kept at
+// users/{uid}/tracks = { at, n, d: [text pieces] } in the Realtime Database, which only that account can read, with a copy in this
+// browser (IndexedDB 'mytracks') for a quick start and offline. Picking the folder again replaces them all.
+// a track: { n: name, f: file, p: [[lat, lon, lat, lon, ...], ...], len: metres as recorded, t0, t1: start and end (ms) }
+var myt = { uid: null, at: 0 };
+function mytOwner(ok) { // called by ownerCheck (often): show the layer for the owner, clear it for anyone else
+  const uid = ok && cloud.user ? cloud.user.uid : null;
+  if (uid === myt.uid) return;
+  myt = { uid, at: 0 }; $('mytrow').style.display = uid ? '' : 'none';
+  mytPut([]); setOv('');
+  if (uid) mytLoad(uid).catch(e => { if (myt.uid === uid) setOv('My Tracks could not be loaded from your account: ' + e.message); });
+}
+function mytPut(list) { // these tracks become the layer
+  map.removeLayer(mytLayer); map.closePopup(); ovVersion++;
+  list.forEach(prepRiver); extra.mytrk.data = list;
+  if (list.length) lsBuild('mytrk', 'ln'); else ls.idx.delete('mytrk'); // search box
+  $('myttip').dataset.tip = 'Only you can see this layer' + (list.length ? `<br>${list.length} track${list.length === 1 ? '' : 's'}` : '<br>No tracks yet: choose the folder with 📁');
+  setExtra('mytrk'); frames.length && showItem(pos);
+}
+async function mytPack(list) {
+  const t = JSON.stringify(list.map(r => ({ ...r, p: r.p.map(p => { // each point as the step from the one before, in 0.00001°
+    const q = p.map(v => Math.round(v * 1e5)); return q.map((v, i) => i < 2 ? v : v - q[i - 2]); }) })));
+  const u8 = new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  const d = []; for (let i = 0; i < u8.length; i += 600000) { let b = ''; for (let j = i; j < Math.min(i + 600000, u8.length); j += 8192) b += String.fromCharCode(...u8.subarray(j, Math.min(j + 8192, i + 600000))); d.push(btoa(b)); }
+  return d;
+}
+async function mytUnpack(d) {
+  const parts = Object.values(d).map(t => Uint8Array.from(atob(t), c => c.charCodeAt(0)));
+  const list = JSON.parse(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  for (const r of list) r.p = r.p.map(p => { const q = p.slice(); for (let i = 2; i < q.length; i++) q[i] += q[i - 2]; return q.map(v => v / 1e5); });
+  return list;
+}
+const mytRef = uid => cloud.fb.fs.ref(cloud.fb.db, `users/${uid}/tracks`);
+async function mytLoad(uid) { // this browser's copy at once, then the account's if that is another one
+  const { fs, db } = cloud.fb, own = await idbDo('readonly', s => s.get('mytracks')).catch(() => null);
+  let mine = own && own.uid === uid ? own : null;
+  if (mine) try { const l = await mytUnpack(mine.d); if (myt.uid !== uid || myt.at) return; myt.at = mine.at; mytPut(l); } catch (e) { mine = null; }
+  const at = (await fs.get(fs.ref(db, `users/${uid}/tracks/at`))).val();
+  if (myt.uid !== uid || (myt.at && (!mine || myt.at !== mine.at))) return; // signed out, or a folder was picked meanwhile
+  if (mine && (!at || at < mine.at)) { await fs.set(mytRef(uid), { at: mine.at, n: mine.n, d: mine.d }); return; } // not in the account yet
+  if (!at || (mine && at === mine.at)) return;
+  const c = (await fs.get(mytRef(uid))).val(), l = await mytUnpack(c.d);
+  if (myt.uid !== uid || myt.at > c.at) return;
+  myt.at = c.at; mytPut(l);
+  idbDo('readwrite', s => s.put({ uid, at: c.at, n: c.n, d: c.d }, 'mytracks')).catch(() => {});
+}
+function mytThin(pts, tol = 3) { // Douglas–Peucker: drop points within tol metres of the line that is left
+  const n = pts.length; if (n < 3) return pts;
+  const ky = 111320, kx = ky * Math.cos(pts[0][0] * Math.PI / 180), keep = new Uint8Array(n), todo = [[0, n - 1]]; keep[0] = keep[n - 1] = 1;
+  while (todo.length) {
+    const [a, b] = todo.pop(), ax = pts[a][1] * kx, ay = pts[a][0] * ky, dx = pts[b][1] * kx - ax, dy = pts[b][0] * ky - ay, l2 = dx * dx + dy * dy;
+    let far = tol * tol, at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const px = pts[i][1] * kx - ax, py = pts[i][0] * ky - ay, t = l2 ? Math.max(0, Math.min(1, (px * dx + py * dy) / l2)) : 0, d = (px - t * dx) ** 2 + (py - t * dy) ** 2;
+      if (d > far) { far = d; at = i; }
+    }
+    if (at > 0) { keep[at] = 1; todo.push([a, at], [at, b]); }
+  }
+  return pts.filter((p, i) => keep[i]);
+}
+function mytParse(text, file) { // the tracks of one GPX or KML file
+  const base = file.replace(/\.\w+$/, ''), doc = readXml(text), all = (el, t) => [...el.getElementsByTagNameNS('*', t)], out = [];
+  const make = (name, parts, times) => {
+    parts = parts.filter(p => p.length > 1); if (!parts.length) return;
+    const ts = times.map(t => Date.parse(t)).filter(isFinite), r = { n: name || base, f: file, len: Math.round(parts.reduce((a, p) => a + pathLen(p), 0)) };
+    if (ts.length) { r.t0 = ts.reduce((a, b) => Math.min(a, b)); r.t1 = ts.reduce((a, b) => Math.max(a, b)); }
+    r.p = parts.map(p => mytThin(p).flatMap(q => [+q[0].toFixed(5), +q[1].toFixed(5)])); out.push(r);
+  };
+  if (doc.documentElement.localName === 'gpx') {
+    for (const [kind, seg, pt] of [['trk', 'trkseg', 'trkpt'], ['rte', null, 'rtept']]) for (const el of all(doc, kind)) {
+      const nm = [...el.children].find(c => c.localName === 'name');
+      const parts = (seg ? all(el, seg) : [el]).map(s => all(s, pt).map(p => [parseFloat(p.getAttribute('lat')), parseFloat(p.getAttribute('lon'))]).filter(p => isFinite(p[0]) && isFinite(p[1])));
+      make(nm && nm.textContent.trim(), parts, all(el, 'time').map(t => t.textContent.trim()));
+    }
+  } else {
+    const ms = parseKml(text).marks.filter(m => m.type === 'path'), when = ms.length === 1 ? all(doc, 'when').map(t => t.textContent.trim()) : []; // times only when it is clear whose they are
+    for (const m of ms) make(m.name, partsOf(m), when);
+  }
+  return out;
+}
+const mytDay = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+function mytPopup(rv) {
+  const min = rv.t1 > rv.t0 ? Math.round((rv.t1 - rv.t0) / 60000) : 0;
+  const rows = [['Start', rv.t0 && mytDay(rv.t0)], ['End', min && mytDay(rv.t1)], ['Duration', min && (min >= 60 ? Math.floor(min / 60) + ' h ' : '') + min % 60 + ' min'],
+    ['Length', fmtLen(rv.len)], ['File', rv.f], ['Layer', 'My Tracks (only you see it)']].filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
+  return `<b>${esc(rv.n)}</b><table class="bwpop nosugg">${rows}</table>`;
+}
+$('mytpick').onclick = () => $('mytdir').click();
+$('mytdir').onchange = async () => {
+  const files = [...$('mytdir').files], uid = myt.uid; $('mytdir').value = '';
+  const use = files.filter(f => /\.(gpx|kml|kmz)$/i.test(f.name)).sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath)), bad = [], list = [], seen = new Set();
+  if (!uid || !files.length) return;
+  if (!use.length) return alert('No GPX, KML or KMZ files in that folder.');
+  $('mytpick').disabled = true;
+  try {
+    for (const [i, f] of use.entries()) {
+      setOv(`Reading track files… ${i + 1} / ${use.length}`);
+      try {
+        const buf = await f.arrayBuffer(), b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+        for (const r of mytParse(b[0] === 0x50 && b[1] === 0x4b ? await kmzToKml(buf) : new TextDecoder().decode(buf), f.name)) {
+          const k = JSON.stringify(r.p); if (!seen.has(k)) { seen.add(k); list.push(r); } // the same track in two files is kept once
+        }
+      } catch (e) { bad.push(f.name + ': ' + e.message); }
+    }
+    if (myt.uid !== uid) return; // signed out meanwhile
+    if (bad.length) alert(`${bad.length} file${bad.length === 1 ? '' : 's'} could not be read:\n\n` + bad.slice(0, 12).join('\n'));
+    if (!list.length) { setOv('No tracks found in those files; the layer was not changed.'); return; }
+    if (extra.mytrk.data.length && !confirm(`Replace the ${extra.mytrk.data.length} tracks in My Tracks with the ${list.length} from this folder?`)) { setOv(''); return; }
+    const rec = { at: Date.now(), n: list.length, d: await mytPack(list) };
+    if (myt.uid !== uid) return;
+    myt.at = rec.at; $('ov-mytrk').checked = true; store('ov-mytrk', true); mytPut(list);
+    const b = list.reduce((a, r) => [Math.min(a[0], r.b[0]), Math.min(a[1], r.b[1]), Math.max(a[2], r.b[2]), Math.max(a[3], r.b[3])], [90, 180, -90, -180]);
+    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: [30, 30], maxZoom: 16 });
+    const other = files.length - use.length, done = `My Tracks: ${list.length} track${list.length === 1 ? '' : 's'} from ${use.length - bad.length} file${use.length - bad.length === 1 ? '' : 's'}` + (other ? ` (${other} other file${other === 1 ? '' : 's'} skipped)` : '');
+    setOv(done + '. Saving to your account…');
+    await idbDo('readwrite', s => s.put({ uid, ...rec }, 'mytracks')).catch(() => {});
+    try { await cloud.fb.fs.set(mytRef(uid), rec); setOv(done + ', saved to your account.'); }
+    catch (e) { setOv(done + '. They are on this device only; your account did not take them: ' + e.message); }
+  } catch (e) { setOv('My Tracks could not be updated: ' + e.message); } finally { $('mytpick').disabled = false; }
+};
 // ================= search box: names of map layer items, with suggestions while typing =================
 // Typing in "Search place" suggests matching names from the map layers (BWDB structures, rivers, roads, haors, polders,
 // canals, embankments...), recent searches and upazilas. Picking one zooms to it, switches its layer on and outlines it
@@ -3625,7 +3770,7 @@ const LSRC = [ // key, layer tick to switch on (null: none), how to read the ite
   ['bwdb', 'ov-bwdb', 'pt'], ['wl', 'ov-wl', 'pt'], ['gwl', 'ov-gwl', 'pt'], ['cstr', 'ov-cstr', 'pt'], ['jicapt', 'ov-jica', 'pt'],
   ['major', 'ov-major', 'ln'], ['roads', 'ov-roads', 'ln'], ['jica', 'ov-jica', 'ln'], ['canal', 'ov-canal', 'ln'], ['emb', 'ov-emb', 'ln'],
   ['bankp', 'ov-jica', 'ln'], ['dredge', 'ov-dredge', 'ln'], ['khal', 'ov-khal', 'ln'], ['teesta', 'ov-teesta', 'ln'], ['haor81', 'ov-haor81', 'ar'], ['haor', 'ov-haor', 'ar'], ['polder', 'ov-polder', 'ar'], ['wbody', 'ov-wbody', 'ar'],
-  ['distn', 'ov-distn', 'nr'], ['upz', null, 'nr'],
+  ['distn', 'ov-distn', 'nr'], ['upz', null, 'nr'], ['mytrk', 'ov-mytrk', 'ln'],
 ];
 const lsNorm = s => String(s || '').toLowerCase().replace(/[\s\-_.,/()'"]+/g, ' ').trim();
 const ls = { idx: new Map(), loading: null, sel: -1, items: [], hl: null, hlT: 0 };
@@ -4853,12 +4998,12 @@ function readXml(text) {
   const used = new Set([...text.matchAll(/<\/?([A-Za-z_][\w.-]*):[\w.-]+|\s([A-Za-z_][\w.-]*):[\w.-]+\s*=/g)].map(m => m[1] || m[2]));
   const missing = [...used].filter(p => !declared.has(p));
   if (missing.length) {
-    const fixed = text.replace(/<kml\b/, '<kml ' + missing.map(p => `xmlns:${p}="urn:undeclared:${p}"`).join(' '));
+    const fixed = text.replace(/<(kml|gpx)\b/, '<$1 ' + missing.map(p => `xmlns:${p}="urn:undeclared:${p}"`).join(' '));
     doc = new DOMParser().parseFromString(fixed, 'application/xml');
     if (!bad(doc)) return doc;
   }
   const err = doc.getElementsByTagName('parsererror')[0];
-  throw new Error('the file is not valid KML' + (err ? ' (' + err.textContent.trim().split('\n')[0].slice(0, 160) + ')' : ''));
+  throw new Error('the file is not valid KML or GPX' + (err ? ' (' + err.textContent.trim().split('\n')[0].slice(0, 160) + ')' : ''));
 }
 function parseKml(text) {
   const doc = readXml(text);
@@ -4938,9 +5083,9 @@ const osmLayersOn = () => DRAW_ORDER.filter(k => subOn(k) && ov[k] && ov[k].feat
 function overlayCanvas(g) {
   const on = osmLayersOn(), bw = bwdbOn(), mk = marksOn(), wl = extraOn('wl'), gw = extraOn('gwl'), ha = extraOn('haor'), h8 = extraOn('haor81'), rv = extraOn('river'), mj = extraOn('major'), rd = extraOn('roads'), po = extraOn('polder'), wb = extraOn('wbody'), lu = extraOn('landuse'), jw = extraOn('jica'), jp = extraOn('jicapt');
   const wk = WORK_ORDER.filter(extraOn), cs = extraOn('cstr'), je = extraOn('jicaemb'); // canal / embankment / bank protection / dredging lines, canal structures, JICA embankments
-  const dn = extraOn('distn'), ct = extraOn('contour');
-  if (!on.length && !bw && !mk && !wl && !gw && !ha && !h8 && !rv && !mj && !rd && !po && !wb && !lu && !jw && !jp && !wk.length && !cs && !je && !dn && !ct) return null;
-  const key = [ovVersion, dn, ct, on.join(), bw, mk, wl, gw, ha, h8, rv, mj, rd, po, wb, lu, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
+  const dn = extraOn('distn'), ct = extraOn('contour'), mt = extraOn('mytrk');
+  if (!on.length && !bw && !mk && !wl && !gw && !ha && !h8 && !rv && !mj && !rd && !po && !wb && !lu && !jw && !jp && !wk.length && !cs && !je && !dn && !ct && !mt) return null;
+  const key = [ovVersion, dn, ct, mt, on.join(), bw, mk, wl, gw, ha, h8, rv, mj, rd, po, wb, lu, jw, jp, wk.join(), cs, je, map.getZoom(), g.z, g.nw.x, g.nw.y, g.w, g.h].join('|');
   if (ovCache.key === key) return ovCache.c;
   const c = newCanvas(g.w, g.h), x = recolorCtx(c.getContext('2d')), s = Math.max(1, g.w / 900); // colours picked in the save preview
   x.lineJoin = x.lineCap = 'round';
@@ -4970,6 +5115,7 @@ function overlayCanvas(g) {
   if (rv) u.river = drawRiver(x, proj, s, g.w, g.h, b);
   if (je) u.jicaemb = drawJicaEmb(x, proj, s, g.w, g.h, b);
   if (jw) u.jica = drawJica(x, proj, s, g.w, g.h, b);
+  if (mt) u.mytrk = drawMyt(x, proj, s, g.w, g.h, b); // owner's tracks above the other lines
   if (bw) u.bwdb = drawBwdb(x, bwdbInBounds(b), d => proj([d[0], d[1]]), s, g.w, g.h); // BWDB structure points + names
   if (cs) u.cstr = drawCstr(x, proj, s, g.w, g.h, b);
   if (gw) u.gwl = drawGwl(x, proj, s, g.w, g.h, b);
@@ -5237,7 +5383,7 @@ function inFrameOnly(u, proj, W, H) {
   const o = {}, pts = a => a && a.filter(p => ptInFrame(p[0], p[1], W, H)), lines = a => a && a.filter(s => s.sp.some(f => flatInFrame(f, W, H)));
   const areas = a => a && a.filter(h => areaInFrame(h, proj, W, H));
   o.bwdb = pts(u.bwdb); o.wl = pts(u.wl); o.gwl = pts(u.gwl); o.jicapt = pts(u.jicapt);
-  o.jica = lines(u.jica); o.jicaemb = lines(u.jicaemb); o.major = lines(u.major); o.contour = lines(u.contour); o.roads = lines(u.roads); o.river = lines(u.river);
+  o.jica = lines(u.jica); o.jicaemb = lines(u.jicaemb); o.major = lines(u.major); o.contour = lines(u.contour); o.roads = lines(u.roads); o.river = lines(u.river); o.mytrk = lines(u.mytrk);
   for (const k of WORK_ORDER) o[k] = lines(u[k]);
   o.cstr = pts(u.cstr); o.distn = u.distn;
   o.haor = areas(u.haor); o.haor81 = areas(u.haor81); o.polder = areas(u.polder); o.wbody = areas(u.wbody); o.landuse = u.landuse;  o.marks = u.marks && u.marks.filter(m => m.type === 'pin' ? (q => ptInFrame(q.x, q.y, W, H))(proj(m.pts[0]))
@@ -5293,6 +5439,7 @@ function legendItems(u) {
     if (u.jicaemb.some(s => s.rv.st === 'Proposed')) it.push({ t: 'Embankment (proposed)', sym: 'line', c: EMB_KIND.emb[1], dash: true });
   }
   workRows('emb'); workRows('dredge'); workRows('khal'); workRows('teesta');
+  if (has(u.mytrk)) it.push({ t: 'My Tracks', sym: 'line', c: MYT_COLOR });
   if (has(u.cstr)) for (const [, t, c] of [...CSTR_GROUPS, CSTR_OTHER]) {
     const of = u.cstr.filter(p => cstrGroup(p[2][3])[1] === t);
     if (of.some(p => p[2][5] !== 'Proposed')) it.push({ t, sym: 'sq', c });
